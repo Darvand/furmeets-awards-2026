@@ -325,7 +325,7 @@ export function TVStage({
         )}
 
         {slide?.kind === 'judges' && (
-          <JudgesSlide config={config} />
+          <JudgesSlide config={config} image={winnerImages['judges']} />
         )}
 
         {slide?.kind === 'category' && category && (
@@ -548,22 +548,30 @@ function SectionSlide({
 }
 
 /* ==================== 5 JUDGES COUNCIL SLIDE ==================== */
-function JudgesSlide({ config }: { config: EventConfig }) {
+function JudgesSlide({ config, image }: { config: EventConfig; image?: string }) {
   return (
-    <div className="w-full max-w-7xl mx-auto flex flex-col items-center gap-8 animate-pop-in">
+    <div className={`w-full max-w-7xl mx-auto flex flex-col items-center ${image ? 'gap-4' : 'gap-8'} animate-pop-in`}>
       <div className="text-center space-y-2">
         <span className="glass px-4 py-1 rounded-full text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300 border border-amber-400/35 inline-flex items-center gap-1.5">
           ⚖️ Delibero Oficial 2026
         </span>
-        <h2 className="font-display font-black text-4xl sm:text-6xl tracking-tight text-gold-gradient">
+        <h2 className={`font-display font-black ${image ? 'text-4xl' : 'text-4xl sm:text-6xl'} tracking-tight text-gold-gradient`}>
           El Consejo de Jurados
         </h2>
-        <p className="text-base sm:text-xl text-white/70 max-w-2xl mx-auto">
+        <p className={`text-base sm:text-xl text-white/70 max-w-2xl mx-auto ${image ? 'hidden' : ''}`}>
           Ellos son los 5 furros que eligieron los nominados y ganadores de las categorías de reconocimiento
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-5 w-full">
+      {image && (
+        <img
+          src={image}
+          alt=""
+          className="h-[36vh] max-w-full aspect-video object-cover rounded-3xl border-2 border-amber-300/50 shadow-[0_0_60px_rgba(251,191,36,0.25)]"
+        />
+      )}
+
+      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-5 w-full ${image ? 'lg:pr-40' : ''}`}>
         {config.judges.slice(0, 5).map((judge, idx) => (
           <div
             key={judge.id}
@@ -582,7 +590,7 @@ function JudgesSlide({ config }: { config: EventConfig }) {
               avatarUrl={judge.avatarUrl}
               emoji={judge.emoji}
               color={judge.color}
-              size="lg"
+              size={image ? 'md' : 'lg'}
             />
             <div className="space-y-0.5">
               <h3 className="font-display font-bold text-xl text-white">{judge.name}</h3>
@@ -596,7 +604,7 @@ function JudgesSlide({ config }: { config: EventConfig }) {
                 <div className="text-[11px] text-white/45 font-mono">{judge.telegram}</div>
               )}
             </div>
-            {judge.quote && (
+            {judge.quote && !image && (
               <p className="text-xs text-white/65 italic leading-snug border-t border-white/10 pt-2.5 mt-auto">
                 “{judge.quote}”
               </p>

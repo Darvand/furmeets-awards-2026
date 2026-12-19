@@ -1141,12 +1141,13 @@ export function HostPanel({
             <div className="glass rounded-3xl p-4 space-y-2.5">
               <div className="font-display font-bold text-sm text-amber-300">🖼️ Imagen del ganador (16:9)</div>
               <p className="text-[11px] text-white/55">
-                Se muestra en la TV al revelar el ganador de cada premio del consejo. Se ajusta sola a 1280×720
+                Se muestra en la TV: arriba de los 5 jurados y al revelar el ganador de cada premio del consejo. Se ajusta sola a 1280×720
                 (JPEG liviano).
               </p>
-              {config.categories
-                .filter((c) => c.type === 'recognition')
-                .map((c) => (
+              {[
+                { id: 'judges', title: 'Presentación del Consejo (5 jurados)', emoji: '⚖️' },
+                ...config.categories.filter((c) => c.type === 'recognition'),
+              ].map((c) => (
                   <div key={c.id} className="flex items-center gap-3">
                     {winnerImages[c.id] ? (
                       <img src={winnerImages[c.id]} alt="" className="w-24 aspect-video object-cover rounded-lg border border-white/20" />
@@ -1183,7 +1184,7 @@ export function HostPanel({
                       </button>
                     )}
                   </div>
-                ))}
+              ))}
             </div>
           </div>
         )}
