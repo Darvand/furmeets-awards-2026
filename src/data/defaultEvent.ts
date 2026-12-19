@@ -448,17 +448,6 @@ export const DEFAULT_CATEGORIES: Category[] = [
     winnerId: pid('Safe'),
   },
   {
-    id: 'rec-artista',
-    type: 'recognition',
-    title: 'Artista del año',
-    subtitle: '¡Empate! Furhex desempata en vivo',
-    emoji: '🎨',
-    accentColor: '#ec4899',
-    nominees: ['Diw', 'Jack', 'Noah', 'Silver', 'Stardust'].map(pid),
-    winnerStatus: 'tiebreaker',
-    judgeNote: 'Furhex tiene el voto decisivo en vivo para desempatar.',
-  },
-  {
     id: 'rec-farandulero',
     type: 'recognition',
     title: 'El más farandulero',
@@ -806,6 +795,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
     voteDurationSec: 45,
   },
   {
+    id: 'rec-artista',
+    type: 'live_vote',
+    title: 'Artista del año',
+    subtitle: 'Votación en vivo entre los nominados del consejo 🎨',
+    emoji: '🎨',
+    accentColor: '#ec4899',
+    candidates: ['Diw', 'Jack', 'Noah', 'Silver', 'Stardust'].map(pid),
+    voteDurationSec: 45,
+  },
+  {
     id: 'vote-furro-del-anio',
     type: 'live_vote',
     title: 'Furro del Año 2026',
@@ -939,4 +938,46 @@ export function createDefaultLiveState(): LiveState {
     voteRevealCount: 0,
     runoff: NO_RUNOFF,
   };
+}
+
+/**
+ * Mueve "Artista del año" de reconocimiento (consejo) a votación en vivo en
+ * configuraciones ya guardadas (localStorage/Firebase). Es idempotente y
+ * determinista, así que Host, TV y votantes calculan lo mismo.
+ */
+export function migrateConfig(config: EventConfig): EventConfig {
+  const old = config.categories.find((c) => c.id === 'rec-artista');
+  if (!old || old.type !== 'recognition') return config;
+
+  const migrated: Category = {
+    id: old.id,
+    type: 'live_vote',
+    title: old.title,
+    subtitle: 'Votación en vivo entre los nominados del consejo 🎨',
+    emoji: old.emoji,
+    accentColor: old.accentColor,
+    candidates: old.nominees ?? [],
+    voteDurationSec: 45,
+  };
+  const categories = config.categories.map((c) => (c.id === old.id ? migrated : c));
+
+  // La diapositiva pasa a la sección de votación en vivo, antes del premio especial.
+  const slideId = config.slides.find((s) => s.kind === 'category' && s.categoryId === old.id)?.id;
+  let slides = config.slides;
+  if (slideId) {
+    const moving = slides.find((s) => s.id === slideId)!;
+    const rest = slides.filter((s) => s.id !== slideId);
+    const isLive = (id?: string) => categories.find((c) => c.id === id)?.type === 'live_vote';
+    const special = rest.findIndex(
+      (s) => s.kind === 'category' && categories.find((c) => c.id === s.categoryId)?.isSpecial
+    );
+    let at = special;
+    if (at < 0) {
+      const lastLive = rest.map((s, i) => (s.kind === 'category' && isLive(s.categoryId) ? i : -1)).filter((i) => i >= 0).pop();
+      at = lastLive !== undefined ? lastLive + 1 : rest.findIndex((s) => s.kind === 'finale');
+    }
+    if (at < 0) at = rest.length;
+    slides = [...rest.slice(0, at), moving, ...rest.slice(at)];
+  }
+  return { ...config, categories, slides };
 }

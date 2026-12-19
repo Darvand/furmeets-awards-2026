@@ -507,7 +507,7 @@ export function HostPanel({
                   ) : (
                     <button
                       onClick={() => {
-                        onUpdateLive({ categoryStage: 'nominees', revealedNomineeCount: 0 });
+                        onUpdateLive({ categoryStage: 'nominees', revealedNomineeCount: 0, voteRevealCount: 0 });
                       }}
                       className={`py-3 rounded-2xl text-xs font-bold cursor-pointer ${
                         live.categoryStage === 'nominees' ? 'bg-cyan-400 text-[#071318]' : 'glass'
@@ -567,6 +567,43 @@ export function HostPanel({
                 )}
               </div>
             )}
+
+            {/* Revelado uno a uno del ranking (categorías objetivas) */}
+            {category?.type === 'objective' && live.categoryStage === 'nominees' && (() => {
+              const n = category.entries?.length ?? 0;
+              const rev = Math.min(live.voteRevealCount ?? 0, n);
+              return (
+                <div className="glass rounded-3xl p-4 space-y-3 border border-cyan-400/35">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xs font-extrabold uppercase tracking-widest text-cyan-300">
+                      ❓ Revelar ranking
+                    </h2>
+                    <span className="font-display font-black text-lg text-white">{rev}/{n}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      onClick={() => onUpdateLive({ voteRevealCount: Math.min(n, rev + 1) })}
+                      disabled={rev >= n}
+                      className="col-span-2 bg-gradient-to-r from-cyan-400 to-sky-400 text-[#071318] py-3 rounded-xl text-sm font-display font-bold disabled:opacity-35 cursor-pointer active:scale-95"
+                    >
+                      {rev >= n ? 'Todo revelado' : rev + 1 === n ? 'Revelar #1 🥇' : `Revelar #${n - rev}`}
+                    </button>
+                    <button
+                      onClick={() => onUpdateLive({ voteRevealCount: 0 })}
+                      className="glass py-3 rounded-xl text-xs font-bold text-white/70 cursor-pointer"
+                    >
+                      Ocultar
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => onUpdateLive({ voteRevealCount: n })}
+                    className="w-full glass py-2 rounded-xl text-xs font-semibold text-white/60 cursor-pointer"
+                  >
+                    Mostrar todo de una vez
+                  </button>
+                </div>
+              );
+            })()}
 
             {/* Revelado del top 5 + desempate (votación en vivo) */}
             {category?.type === 'live_vote' && live.categoryStage === 'winner' && (

@@ -699,6 +699,18 @@ function ObjectiveStageBody({
   const minVal = Math.max(Math.min(...entries.map((e) => e.value), 0.1), 0.001);
   const showWinner = live.categoryStage === 'winner';
   const showSuspense = live.categoryStage === 'suspense';
+  // Ranking con incógnitas: las cifras se ven, los nombres se revelan de abajo hacia arriba.
+  const total = entries.length;
+  const revealed = Math.min(live.voteRevealCount ?? 0, total);
+  const lastChimeRef = useRef(0);
+  useEffect(() => {
+    if (live.categoryStage !== 'nominees') {
+      lastChimeRef.current = 0;
+      return;
+    }
+    if (revealed > lastChimeRef.current) audioEngine.playCue('chime');
+    lastChimeRef.current = revealed;
+  }, [live.categoryStage, revealed]);
 
   if (showSuspense) {
     return (
@@ -774,7 +786,9 @@ function ObjectiveStageBody({
   return (
     <div className="w-full max-w-4xl flex flex-col gap-3.5 animate-pop-in">
       {entries.map((entry, idx) => {
-        const p = participantMap.get(entry.participantId);
+        const known = idx >= total - revealed;
+        const justRevealed = known && idx === total - revealed;
+        const p = known ? participantMap.get(entry.participantId) : undefined;
         const rawPct = category.lowerIsBetter
           ? Math.round((minVal / Math.max(entry.value, 0.001)) * 100)
           : Math.round((entry.value / maxVal) * 100);
@@ -782,18 +796,32 @@ function ObjectiveStageBody({
         return (
           <div
             key={entry.participantId}
-            className="glass rounded-2xl p-4 flex items-center gap-4 animate-pop-in"
+            className={`glass rounded-2xl p-4 flex items-center gap-4 animate-pop-in ${
+              justRevealed ? 'border border-amber-400/60 shadow-[0_0_30px_rgba(251,191,36,0.25)]' : ''
+            }`}
             style={{ animationDelay: `${idx * 120}ms` }}
           >
             <div className="font-display font-black text-2xl w-9 text-center text-white/50">
               #{idx + 1}
             </div>
-            <Avatar name={p?.name ?? ''} avatarUrl={p?.avatarUrl} emoji={p?.emoji} color={p?.color} size="md" />
+            {known ? (
+              <Avatar name={p?.name ?? ''} avatarUrl={p?.avatarUrl} emoji={p?.emoji} color={p?.color} size="md" glow={justRevealed} />
+            ) : (
+              <div className="w-16 h-16 shrink-0 rounded-full border-2 border-white/25 bg-white/10 flex items-center justify-center font-display font-black text-3xl text-white/70">
+                ?
+              </div>
+            )}
             <div className="flex-1 min-w-0 space-y-2">
               <div className="flex items-baseline justify-between gap-2">
                 <div className="font-display font-bold text-xl truncate">
-                  {p?.name ?? entry.participantId}{' '}
-                  {p?.species && <span className="text-xs text-white/50 font-normal">• {p.species}</span>}
+                  {known ? (
+                    <>
+                      {p?.name ?? entry.participantId}{' '}
+                      {p?.species && <span className="text-xs text-white/50 font-normal">• {p.species}</span>}
+                    </>
+                  ) : (
+                    <span className="text-white/60 tracking-[0.3em]">? ? ?</span>
+                  )}
                 </div>
                 <div className="font-display font-extrabold text-xl text-cyan-300 shrink-0">
                   {entry.value.toLocaleString('es-ES')} {category.statUnit ?? ''}
@@ -804,7 +832,9 @@ function ObjectiveStageBody({
                   className="h-full rounded-full transition-all duration-1000"
                   style={{
                     width: `${pct}%`,
-                    background: `linear-gradient(90deg, ${p?.color ?? category.accentColor}, ${category.accentColor})`,
+                    background: known
+                      ? `linear-gradient(90deg, ${p?.color ?? category.accentColor}, ${category.accentColor})`
+                      : 'linear-gradient(90deg, rgba(255,255,255,0.25), rgba(255,255,255,0.12))',
                   }}
                 />
               </div>
@@ -812,7 +842,7 @@ function ObjectiveStageBody({
           </div>
         );
       })}
-      {category.highlightNote && (
+      {category.highlightNote && revealed >= total && (
         <div className="text-center text-xs sm:text-sm text-white/65 italic pt-1">
           {category.highlightNote}
         </div>

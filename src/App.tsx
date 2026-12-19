@@ -10,6 +10,7 @@ import {
   type SyncTransport,
 } from './lib/sync';
 import { applyAvatars } from './lib/avatars';
+import { migrateConfig } from './data/defaultEvent';
 import { TVStage } from './components/TVStage';
 import { VoteView } from './components/VoteView';
 import { HostPanel } from './components/HostPanel';
@@ -43,10 +44,9 @@ export function App() {
 
   const clientRef = useRef<AwardsSyncClient | null>(null);
   const [avatarOverrides, setAvatarOverrides] = useState<Record<string, string>>({});
-  const config = useMemo(
-    () => applyAvatars(snapshot.config, avatarOverrides),
-    [snapshot.config, avatarOverrides]
-  );
+  // Migraciones de datos guardados (también para Host, para que los índices de slide coincidan).
+  const baseConfig = useMemo(() => migrateConfig(snapshot.config), [snapshot.config]);
+  const config = useMemo(() => applyAvatars(baseConfig, avatarOverrides), [baseConfig, avatarOverrides]);
 
   useEffect(() => {
     const client = new AwardsSyncClient(
@@ -157,7 +157,7 @@ export function App() {
   if (mode === 'host') {
     return (
       <HostPanel
-        config={snapshot.config}
+        config={baseConfig}
         live={snapshot.live}
         votes={snapshot.votes}
         presence={snapshot.presence}
