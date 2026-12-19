@@ -34,3 +34,11 @@ BOT_TOKEN=123456:ABC... npm run avatars   # FORCE=1 para re-descargar todo
 ```
 
 Guarda las imágenes en `public/avatars/<tgId>.jpg` y el índice en `src/data/avatars.json`; la app las usa automáticamente en TV, votación y jurados. Commitea ambos y haz push para publicarlas. Quien no tenga foto (o la tenga oculta por privacidad) conserva su emoji. **Nunca** commitees el token del bot.
+
+## 🔎 @usernames para el buscador
+
+```bash
+BOT_TOKEN=123456:ABC... CHAT_ID=<id del grupo> npm run usernames
+```
+
+Guarda `src/data/usernames.json` (commitéalo); el buscador del votante filtra por nombre o @usuario.

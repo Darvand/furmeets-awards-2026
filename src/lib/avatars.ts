@@ -1,8 +1,11 @@
 import type { EventConfig } from '../types';
 import avatars from '../data/avatars.json';
+import usernames from '../data/usernames.json';
 
 // Generado por `npm run avatars`: { "<tgId>": "avatars/<tgId>.jpg" }
 const AVATARS = avatars as Record<string, string>;
+// Generado por `npm run usernames`: { "<tgId>": "@usuario" }
+const USERNAMES = usernames as Record<string, string>;
 
 function withBase(rel: string): string {
   return `${import.meta.env.BASE_URL}${rel}`;
@@ -24,7 +27,9 @@ function slug(name: string): string {
  */
 export function applyAvatars(config: EventConfig, overrides: Record<string, string> = {}): EventConfig {
   const byId = new Map(config.participants.map((p) => [p.id, p]));
-  const participants = config.participants.map((p) => {
+  const participants = config.participants.map((p0) => {
+    // Completa el @ para el buscador si no estaba definido a mano.
+    const p = !p0.telegram && p0.tgId && USERNAMES[p0.tgId] ? { ...p0, telegram: USERNAMES[p0.tgId] } : p0;
     // La foto que el propio votante eligió manda sobre todo lo demás.
     if (overrides[p.id]) return { ...p, avatarUrl: overrides[p.id] };
     if (p.avatarUrl || !p.tgId || !AVATARS[p.tgId]) return p;
