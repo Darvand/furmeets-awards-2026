@@ -9,6 +9,7 @@ import {
   type StoredProfile,
   type SyncTransport,
 } from './lib/sync';
+import { applyAvatars } from './lib/avatars';
 import { TVStage } from './components/TVStage';
 import { VoteView } from './components/VoteView';
 import { HostPanel } from './components/HostPanel';
@@ -41,6 +42,7 @@ export function App() {
   );
 
   const clientRef = useRef<AwardsSyncClient | null>(null);
+  const config = useMemo(() => applyAvatars(snapshot.config), [snapshot.config]);
 
   useEffect(() => {
     const client = new AwardsSyncClient(
@@ -131,7 +133,7 @@ export function App() {
   if (mode === 'vote') {
     return (
       <VoteView
-        config={snapshot.config}
+        config={config}
         live={snapshot.live}
         votes={snapshot.votes}
         presence={snapshot.presence}
@@ -145,7 +147,7 @@ export function App() {
   if (mode === 'host') {
     return (
       <HostPanel
-        config={snapshot.config}
+        config={config}
         live={snapshot.live}
         votes={snapshot.votes}
         presence={snapshot.presence}
@@ -161,7 +163,7 @@ export function App() {
 
   return (
     <TVStage
-      config={snapshot.config}
+      config={config}
       live={snapshot.live}
       votes={snapshot.votes}
       presence={snapshot.presence}

@@ -24,3 +24,13 @@ npm install
 npm run dev
 npm run build
 ```
+
+## 🖼️ Fotos de perfil de Telegram
+
+El bot (que ya está en el grupo) descarga la foto de perfil actual de cada miembro de `src/data/extractedMembers.ts`:
+
+```bash
+BOT_TOKEN=123456:ABC... npm run avatars   # FORCE=1 para re-descargar todo
+```
+
+Guarda las imágenes en `public/avatars/<tgId>.jpg` y el índice en `src/data/avatars.json`; la app las usa automáticamente en TV, votación y jurados. Commitea ambos y haz push para publicarlas. Quien no tenga foto (o la tenga oculta por privacidad) conserva su emoji. **Nunca** commitees el token del bot.
