@@ -1,5 +1,8 @@
 import type { Category, EventConfig, Judge, LiveState, Participant, Slide } from '../types';
 import { EXTRACTED_MEMBERS } from './extractedMembers';
+import avatarManifest from './avatarManifest.json';
+
+const AVATAR_SET = new Set<string>(avatarManifest as string[]);
 
 const PALETTE = [
   '#7c3aed', '#06b6d4', '#f59e0b', '#ec4899', '#22c55e',
@@ -96,6 +99,12 @@ export const DEFAULT_PARTICIPANTS: Participant[] = (() => {
     };
     list.push(added);
     existingBySlug.set(added.id, added);
+  });
+
+  list.forEach((p) => {
+    if (p.tgId && AVATAR_SET.has(p.tgId) && !p.avatarUrl) {
+      p.avatarUrl = `./avatars/${p.tgId}.jpg`;
+    }
   });
 
   return list;
