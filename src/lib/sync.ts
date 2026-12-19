@@ -1,7 +1,7 @@
 import type { EventConfig, LiveState, PresenceMap, PresenceMember, SyncSnapshot, TelegramUser, VotesMap } from '../types';
 import { createDefaultConfig, createDefaultLiveState } from '../data/defaultEvent';
 
-const STORAGE_PREFIX = 'furros_awards_2026_v2_';
+const STORAGE_PREFIX = 'furros_awards_2026_v3_';
 const VOTER_TOKEN_KEY = 'furros_awards_voter_token';
 const PROFILE_KEY = 'furros_awards_my_profile';
 

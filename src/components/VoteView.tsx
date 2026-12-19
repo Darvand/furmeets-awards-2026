@@ -55,7 +55,9 @@ export function VoteView({
     const tg = getTelegramUser();
     if (tg && !profile) {
       const matched = config.participants.find(
-        (p) => tg.username && p.telegram?.replace('@', '').toLowerCase() === tg.username.toLowerCase()
+        (p) =>
+          (p.tgId && p.tgId === String(tg.id)) ||
+          (tg.username && p.telegram?.replace('@', '').toLowerCase() === tg.username.toLowerCase())
       );
       const next: StoredProfile = {
         participantId: matched?.id,

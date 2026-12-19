@@ -1,4 +1,5 @@
 import type { Category, EventConfig, Judge, LiveState, Participant, Slide } from '../types';
+import { EXTRACTED_MEMBERS } from './extractedMembers';
 
 const PALETTE = [
   '#7c3aed', '#06b6d4', '#f59e0b', '#ec4899', '#22c55e',
@@ -54,18 +55,51 @@ const ALL_NAMES: string[] = [
   'Meowly', 'Anfur', 'Bareto', 'Jardany', 'Kida',
 ];
 
-export const DEFAULT_PARTICIPANTS: Participant[] = ALL_NAMES.map((rawName, idx) => {
-  const id = slug(rawName);
-  const known = KNOWN_HANDLES[id];
-  return {
-    id,
-    name: known?.display ?? rawName,
-    telegram: known?.telegram,
-    species: known?.species,
-    emoji: known?.emoji ?? EMOJIS[idx % EMOJIS.length],
-    color: PALETTE[idx % PALETTE.length],
-  };
-});
+export const DEFAULT_PARTICIPANTS: Participant[] = (() => {
+  const list: Participant[] = ALL_NAMES.map((rawName, idx) => {
+    const id = slug(rawName);
+    const known = KNOWN_HANDLES[id];
+    return {
+      id,
+      name: known?.display ?? rawName,
+      telegram: known?.telegram,
+      species: known?.species,
+      emoji: known?.emoji ?? EMOJIS[idx % EMOJIS.length],
+      color: PALETTE[idx % PALETTE.length],
+    };
+  });
+
+  const existingBySlug = new Map<string, Participant>();
+  list.forEach((p) => existingBySlug.set(p.id, p));
+
+  EXTRACTED_MEMBERS.forEach((m, idx) => {
+    const mSlug = slug(m.name);
+    const direct = existingBySlug.get(mSlug);
+    if (direct) {
+      if (!direct.tgId) direct.tgId = m.tgId;
+      return;
+    }
+    // Partial prefix match for known entries like "Darvand Frovonwill" -> "darvand"
+    const partial = list.find(
+      (p) => !p.tgId && (mSlug.startsWith(p.id) || p.id.startsWith(mSlug)) && p.id.length >= 4
+    );
+    if (partial) {
+      partial.tgId = m.tgId;
+      return;
+    }
+    const added: Participant = {
+      id: mSlug || `tg-${m.tgId}`,
+      tgId: m.tgId,
+      name: m.name,
+      emoji: EMOJIS[(list.length + idx) % EMOJIS.length],
+      color: PALETTE[(list.length + idx) % PALETTE.length],
+    };
+    list.push(added);
+    existingBySlug.set(added.id, added);
+  });
+
+  return list;
+})();
 
 export const DEFAULT_JUDGES: Judge[] = [
   {
@@ -865,7 +899,7 @@ export function createDefaultConfig(): EventConfig {
     year: 2026,
     hostPin: '2026',
     roomCode: 'FUR26',
-    firebaseDatabaseUrl: '',
+    firebaseDatabaseUrl: 'https://furmeets-awards-2026-default-rtdb.firebaseio.com',
     telegramBotUrl: '',
     participants: DEFAULT_PARTICIPANTS,
     judges: DEFAULT_JUDGES,

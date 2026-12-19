@@ -15,6 +15,7 @@ export type AudioCue =
 
 export interface Participant {
   id: string;
+  tgId?: string;
   name: string;
   telegram?: string;
   species?: string;
