@@ -85,6 +85,7 @@ export function HostPanel({
 
   // Config form state
   const [fbUrlInput, setFbUrlInput] = useState(config.firebaseDatabaseUrl ?? '');
+  const [tgBotUrlInput, setTgBotUrlInput] = useState(config.telegramBotUrl ?? '');
 
   const slide = config.slides[live.currentSlideIndex] ?? config.slides[0];
   const category = useMemo<Category | undefined>(
@@ -945,6 +946,32 @@ export function HostPanel({
                 className="bg-cyan-400 text-[#071318] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
               >
                 Guardar y conectar
+              </button>
+            </div>
+
+            {/* Telegram Mini App QR */}
+            <div className="glass rounded-3xl p-4 space-y-3 border border-sky-400/30">
+              <h2 className="text-xs font-extrabold uppercase tracking-widest text-sky-300">
+                QR → Telegram Mini App (opcional)
+              </h2>
+              <p className="text-xs text-white/70 leading-relaxed">
+                Pega el enlace de tu Mini App de BotFather (ej. <code>https://t.me/TuBot/awards</code>). Al guardarlo, el QR del TV abrirá directamente Telegram con el usuario identificado.
+              </p>
+              <input
+                value={tgBotUrlInput}
+                onChange={(e) => setTgBotUrlInput(e.target.value)}
+                placeholder="https://t.me/TuBot/awards"
+                className="w-full rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs font-mono outline-none focus:border-sky-400"
+              />
+              <button
+                onClick={() => {
+                  onUpdateConfig({ ...config, telegramBotUrl: tgBotUrlInput.trim() });
+                  setCopiedMsg('Link Telegram guardado');
+                  setTimeout(() => setCopiedMsg(null), 1800);
+                }}
+                className="bg-sky-400 text-[#06131d] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Usar en el QR
               </button>
             </div>
 

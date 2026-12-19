@@ -114,10 +114,15 @@ export function App() {
     clientRef.current?.resetAll(config, live);
   }, []);
 
-  const joinUrl = useMemo(
-    () => buildJoinUrl(roomCode, 'vote', snapshot.config.firebaseDatabaseUrl),
-    [roomCode, snapshot.config.firebaseDatabaseUrl]
-  );
+  const joinUrl = useMemo(() => {
+    const tgBase = snapshot.config.telegramBotUrl?.trim();
+    if (tgBase) {
+      const clean = tgBase.replace(/\/+$/, '');
+      const sep = clean.includes('?') ? '&' : '?';
+      return `${clean}${sep}startapp=${encodeURIComponent(roomCode)}`;
+    }
+    return buildJoinUrl(roomCode, 'vote', snapshot.config.firebaseDatabaseUrl);
+  }, [roomCode, snapshot.config.telegramBotUrl, snapshot.config.firebaseDatabaseUrl]);
   const hostUrl = useMemo(
     () => buildJoinUrl(roomCode, 'host', snapshot.config.firebaseDatabaseUrl),
     [roomCode, snapshot.config.firebaseDatabaseUrl]
