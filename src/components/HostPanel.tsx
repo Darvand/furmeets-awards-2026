@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Lock,
+  MessageCircle,
   Music,
   Pause,
   Play,
@@ -41,6 +42,8 @@ import { buildJoinUrl, getActivePresenceCount, tallyVotes, type SyncTransport } 
 import { NO_RUNOFF } from '../data/defaultEvent';
 import { revealSteps, tiedForFirst, voteKey } from '../lib/voting';
 import { Avatar } from './Avatar';
+import { PostCard } from './SocialParts';
+import { REACTIONS, type SocialState } from '../lib/social';
 
 interface HostPanelProps {
   config: EventConfig;
@@ -52,10 +55,12 @@ interface HostPanelProps {
   onUpdateConfig: (next: EventConfig) => void;
   onClearCategoryVotes: (categoryId: string) => void;
   onResetAll: (config: EventConfig, live: LiveState) => void;
+  social: SocialState;
+  onDeleteSocial: (kind: 'comments' | 'moments', id: string) => void;
   onSwitchMode: (mode: 'tv' | 'vote') => void;
 }
 
-type HostTab = 'remote' | 'audio' | 'participants' | 'judges' | 'settings';
+type HostTab = 'remote' | 'chat' | 'audio' | 'participants' | 'judges' | 'settings';
 
 const RANDOM_COLORS = ['#7c3aed', '#06b6d4', '#f59e0b', '#ec4899', '#22c55e', '#f97316', '#38bdf8', '#e879f9'];
 
@@ -69,6 +74,8 @@ export function HostPanel({
   onUpdateConfig,
   onClearCategoryVotes,
   onResetAll,
+  social,
+  onDeleteSocial,
   onSwitchMode,
 }: HostPanelProps) {
   const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem('furros_host_unlocked') === '1');
@@ -76,6 +83,8 @@ export function HostPanel({
   const [pinError, setPinError] = useState(false);
   const [tab, setTab] = useState<HostTab>('remote');
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
+  const [seenComments, setSeenComments] = useState(0);
+  const participantMap = useMemo(() => new Map(config.participants.map((p) => [p.id, p])), [config.participants]);
 
   // Participant form state
   const [newName, setNewName] = useState('');
@@ -94,6 +103,11 @@ export function HostPanel({
     () => (slide?.kind === 'category' ? config.categories.find((c) => c.id === slide.categoryId) : undefined),
     [slide, config.categories]
   );
+
+  useEffect(() => {
+    if (tab === 'chat') setSeenComments(social.comments.length);
+  }, [tab, social.comments.length]);
+  const unseenComments = tab === 'chat' ? 0 : Math.max(0, social.comments.length - seenComments);
 
   const connectedCount = Math.max(getActivePresenceCount(presence), Object.keys(presence).length);
   const activeVoteKey = category ? voteKey(category.id, live) : '';
@@ -133,6 +147,7 @@ export function HostPanel({
       revealedNomineeCount: 0,
       voteRevealCount: 0,
       runoff: NO_RUNOFF,
+      spotlightMomentId: '',
       votingStatus: 'idle',
       votingEndsAt: null,
       votingRemainingMs: defaultDur,
@@ -419,6 +434,7 @@ export function HostPanel({
           {(
             [
               { id: 'remote', label: 'Remoto', icon: Sparkles },
+              { id: 'chat', label: unseenComments > 0 ? `Comentarios (${unseenComments})` : 'Comentarios', icon: MessageCircle },
               { id: 'audio', label: 'Música', icon: Music },
               { id: 'participants', label: `Perfiles (${config.participants.length})`, icon: Users },
               { id: 'judges', label: 'Jurados', icon: Trophy },
@@ -565,6 +581,61 @@ export function HostPanel({
                     💡 {category.dynamicNote}
                   </p>
                 )}
+              </div>
+            )}
+
+            {/* Su momento del año: feed en vivo para que el host interactúe */}
+            {slide?.kind === 'moment' && (
+              <div className="glass rounded-3xl p-4 space-y-3 border border-amber-400/35">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-extrabold uppercase tracking-widest text-amber-300">
+                    ✨ Su momento del año ({social.moments.length})
+                  </h2>
+                  {live.spotlightMomentId && (
+                    <button
+                      onClick={() => onUpdateLive({ spotlightMomentId: '' })}
+                      className="text-[11px] font-bold glass px-2.5 py-1 rounded-lg text-white/70 cursor-pointer"
+                    >
+                      Quitar de pantalla
+                    </button>
+                  )}
+                </div>
+                {social.moments.length === 0 ? (
+                  <p className="text-xs text-white/55">Aún nadie ha publicado. Los momentos aparecerán aquí en vivo.</p>
+                ) : (
+                  <div className="space-y-2 max-h-[28rem] overflow-y-auto pr-1">
+                    {[...social.moments].reverse().map((m) => (
+                      <PostCard
+                        key={m.id}
+                        post={m}
+                        participants={participantMap}
+                        spotlighted={live.spotlightMomentId === m.id}
+                        onSpotlight={() => onUpdateLive({ spotlightMomentId: live.spotlightMomentId === m.id ? '' : m.id })}
+                        onDelete={() => {
+                          if (live.spotlightMomentId === m.id) onUpdateLive({ spotlightMomentId: '' });
+                          onDeleteSocial('moments', m.id);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Reacciones del público al ganador */}
+            {category && live.categoryStage === 'winner' && (
+              <div className="glass rounded-3xl p-3 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-widest text-white/55">Reacciones</span>
+                <div className="flex gap-2.5 text-sm">
+                  {REACTIONS.map((e) => (
+                    <span key={e} className="inline-flex items-center gap-1">
+                      {e}
+                      <b className="text-xs">
+                        {social.winner.key === activeVoteKey ? social.winner.counts[e] ?? 0 : 0}
+                      </b>
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -754,6 +825,32 @@ export function HostPanel({
                 })}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* ==================== TAB: COMENTARIOS ==================== */}
+        {tab === 'chat' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-extrabold uppercase tracking-widest text-cyan-300">
+                💬 Comentarios del público ({social.comments.length})
+              </h2>
+              <span className="text-[11px] text-white/45">Se actualizan solos</span>
+            </div>
+            {social.comments.length === 0 ? (
+              <div className="glass rounded-2xl p-6 text-center text-sm text-white/55">
+                Cuando alguien escriba desde su celular, aparecerá aquí con su nombre y foto.
+              </div>
+            ) : (
+              [...social.comments].reverse().map((c) => (
+                <PostCard
+                  key={c.id}
+                  post={c}
+                  participants={participantMap}
+                  onDelete={() => onDeleteSocial('comments', c.id)}
+                />
+              ))
+            )}
           </div>
         )}
 

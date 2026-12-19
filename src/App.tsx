@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EventConfig, LiveState, SyncSnapshot } from './types';
+import type { EventConfig, LiveState, SocialPost, SyncSnapshot } from './types';
 import {
   AwardsSyncClient,
   buildJoinUrl,
@@ -10,6 +10,8 @@ import {
   type SyncTransport,
 } from './lib/sync';
 import { applyAvatars } from './lib/avatars';
+import { SocialClient, type SocialState } from './lib/social';
+import { voteKey } from './lib/voting';
 import { migrateConfig } from './data/defaultEvent';
 import { TVStage } from './components/TVStage';
 import { VoteView } from './components/VoteView';
@@ -43,6 +45,8 @@ export function App() {
   );
 
   const clientRef = useRef<AwardsSyncClient | null>(null);
+  const [social, setSocial] = useState<SocialState>({ comments: [], moments: [], winner: { key: null, counts: {} } });
+  const socialRef = useRef<SocialClient | null>(null);
   const [avatarOverrides, setAvatarOverrides] = useState<Record<string, string>>({});
   // Migraciones de datos guardados (también para Host, para que los índices de slide coincidan).
   const baseConfig = useMemo(() => migrateConfig(snapshot.config), [snapshot.config]);
@@ -67,6 +71,45 @@ export function App() {
     // Intentionally initialize once per roomCode
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode]);
+
+  // Comentarios / momentos / reacciones: cada pantalla consulta solo lo que necesita.
+  useEffect(() => {
+    const client = new SocialClient(roomCode, initialFb || snapshot.config.firebaseDatabaseUrl || '', setSocial);
+    socialRef.current = client;
+    client.start();
+    return () => {
+      client.stop();
+      socialRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomCode]);
+
+  const currentSlide = baseConfig.slides[snapshot.live.currentSlideIndex];
+  const onMomentSlide = currentSlide?.kind === 'moment';
+  const winnerKey =
+    currentSlide?.kind === 'category' && currentSlide.categoryId && snapshot.live.categoryStage === 'winner'
+      ? voteKey(currentSlide.categoryId, snapshot.live)
+      : null;
+  useEffect(() => {
+    socialRef.current?.setWatch({
+      comments: mode === 'host',
+      moments: onMomentSlide,
+      winnerKey,
+    });
+  }, [mode, onMomentSlide, winnerKey]);
+
+  const handlePostSocial = useCallback((kind: 'comments' | 'moments', post: SocialPost) => {
+    void socialRef.current?.postPost(kind, post);
+  }, []);
+  const handleDeleteSocial = useCallback((kind: 'comments' | 'moments', id: string) => {
+    void socialRef.current?.deletePost(kind, id);
+  }, []);
+  const handleReactMoment = useCallback((id: string, emoji: string) => {
+    void socialRef.current?.reactMoment(id, emoji);
+  }, []);
+  const handleReactWinner = useCallback((key: string, emoji: string) => {
+    void socialRef.current?.reactWinner(key, emoji);
+  }, []);
 
   const switchMode = useCallback(
     (nextMode: AppMode) => {
@@ -148,6 +191,10 @@ export function App() {
         presence={snapshot.presence}
         onCastVote={handleCastVote}
         onChangeAvatar={handleChangeAvatar}
+        social={social}
+        onPostSocial={handlePostSocial}
+        onReactMoment={handleReactMoment}
+        onReactWinner={handleReactWinner}
         onSendPresence={handleSendPresence}
         onSwitchMode={(m) => switchMode(m)}
       />
@@ -165,6 +212,8 @@ export function App() {
         onUpdateLive={handleUpdateLive}
         onUpdateConfig={handleUpdateConfig}
         onClearCategoryVotes={handleClearCategoryVotes}
+        social={social}
+        onDeleteSocial={handleDeleteSocial}
         onResetAll={handleResetAll}
         onSwitchMode={(m) => switchMode(m)}
       />
@@ -183,6 +232,7 @@ export function App() {
       onOpenHost={() => switchMode('host')}
       onOpenVote={() => switchMode('vote')}
       onLocalLiveChange={handleUpdateLive}
+      social={social}
     />
   );
 }

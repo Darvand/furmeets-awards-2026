@@ -17,13 +17,15 @@ import {
   VolumeX,
   Vote,
 } from 'lucide-react';
-import type { Category, EventConfig, LiveState, Participant, PresenceMap, VotesMap } from '../types';
+import type { Category, EventConfig, LiveState, Participant, PresenceMap, SocialPost, VotesMap } from '../types';
 import { audioEngine } from '../lib/audio';
 import { fireWinnerConfetti } from '../lib/confetti';
 import { getActivePresenceCount, tallyVotes, type SyncTransport } from '../lib/sync';
 import { NO_RUNOFF } from '../data/defaultEvent';
 import { activeCandidates, revealSteps, tiedForFirst, voteKey } from '../lib/voting';
 import { Avatar } from './Avatar';
+import { PostCard } from './SocialParts';
+import { REACTIONS, type SocialState } from '../lib/social';
 import { QRCorner } from './QRCorner';
 
 interface TVStageProps {
@@ -37,6 +39,7 @@ interface TVStageProps {
   onOpenHost: () => void;
   onOpenVote: () => void;
   onLocalLiveChange: (patch: Partial<LiveState>) => void;
+  social: SocialState;
 }
 
 export function TVStage({
@@ -50,6 +53,7 @@ export function TVStage({
   onOpenHost,
   onOpenVote,
   onLocalLiveChange,
+  social,
 }: TVStageProps) {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -171,6 +175,7 @@ export function TVStage({
             revealedNomineeCount: 0,
             voteRevealCount: 0,
             runoff: NO_RUNOFF,
+            spotlightMomentId: '',
             votingStatus: 'idle',
           });
         }
@@ -183,6 +188,7 @@ export function TVStage({
             revealedNomineeCount: 0,
             voteRevealCount: 0,
             runoff: NO_RUNOFF,
+            spotlightMomentId: '',
             votingStatus: 'idle',
           });
         }
@@ -328,10 +334,26 @@ export function TVStage({
           />
         )}
 
+        {slide?.kind === 'moment' && (
+          <MomentSlide
+            slide={slide}
+            moments={social.moments}
+            spotlightId={live.spotlightMomentId}
+            participantMap={participantMap}
+          />
+        )}
+
         {slide?.kind === 'finale' && (
           <FinaleSlide config={config} />
         )}
       </main>
+
+      {slide?.kind === 'category' && category && live.categoryStage === 'winner' && (
+        <ReactionLayer
+          resetKey={`${category.id}_${live.runoff?.round ?? 0}`}
+          counts={social.winner.key === voteKey(category.id, live) ? social.winner.counts : {}}
+        />
+      )}
 
       {/* Always-visible Corner QR (hidden on welcome since welcome has a giant QR) */}
       <QRCorner
@@ -1301,5 +1323,93 @@ function FinaleSlide({ config }: { config: EventConfig }) {
         ))}
       </div>
     </div>
+  );
+}
+
+/* ==================== SU MOMENTO DEL AÑO ==================== */
+function MomentSlide({
+  slide,
+  moments,
+  spotlightId,
+  participantMap,
+}: {
+  slide: { title?: string; subtitle?: string; emoji?: string };
+  moments: SocialPost[];
+  spotlightId?: string;
+  participantMap: Map<string, Participant>;
+}) {
+  const spotlight = spotlightId ? moments.find((m) => m.id === spotlightId) : undefined;
+  const latest = [...moments].reverse().filter((m) => m.id !== spotlight?.id).slice(0, spotlight ? 3 : 6);
+  return (
+    <div className="w-full max-w-5xl mx-auto flex flex-col items-center gap-5">
+      <div className="text-center space-y-2 animate-pop-in">
+        <div className="text-6xl animate-float-slow">{slide.emoji ?? '✨'}</div>
+        <h2 className="font-display font-black text-5xl lg:text-6xl text-gold-gradient">{slide.title}</h2>
+        <p className="text-lg text-white/70 max-w-2xl mx-auto">
+          Escribe el tuyo desde tu celular y reacciona a los de los demás · {moments.length}{' '}
+          {moments.length === 1 ? 'momento' : 'momentos'}
+        </p>
+      </div>
+      {spotlight && (
+        <div className="w-full max-w-3xl animate-winner">
+          <PostCard post={spotlight} participants={participantMap} big spotlighted />
+        </div>
+      )}
+      {latest.length > 0 ? (
+        <div className={`w-full grid gap-3 ${spotlight ? 'grid-cols-3' : 'grid-cols-2 lg:grid-cols-3'}`}>
+          {latest.map((m) => (
+            <PostCard key={m.id} post={m} participants={participantMap} />
+          ))}
+        </div>
+      ) : (
+        !spotlight && <p className="text-white/50 text-lg">Esperando los primeros momentos…</p>
+      )}
+    </div>
+  );
+}
+
+/* ==================== REACCIONES AL GANADOR ==================== */
+function ReactionLayer({ counts, resetKey }: { counts: Record<string, number>; resetKey: string }) {
+  const prev = useRef<{ key: string; counts: Record<string, number> }>({ key: resetKey, counts: {} });
+  const [floaters, setFloaters] = useState<Array<{ id: number; emoji: string; left: number }>>([]);
+  const nextId = useRef(0);
+
+  useEffect(() => {
+    if (prev.current.key !== resetKey) prev.current = { key: resetKey, counts: {} };
+    const spawn: Array<{ id: number; emoji: string; left: number }> = [];
+    for (const e of REACTIONS) {
+      const delta = (counts[e] ?? 0) - (prev.current.counts[e] ?? 0);
+      for (let i = 0; i < Math.min(delta, 5); i++) {
+        spawn.push({ id: nextId.current++, emoji: e, left: 8 + Math.random() * 84 });
+      }
+    }
+    prev.current.counts = { ...counts };
+    if (spawn.length === 0) return;
+    const ids = new Set(spawn.map((f) => f.id));
+    setFloaters((f) => [...f, ...spawn].slice(-60));
+    window.setTimeout(() => setFloaters((f) => f.filter((x) => !ids.has(x.id))), 3400);
+  }, [counts, resetKey]);
+
+  const total = REACTIONS.reduce((n, e) => n + (counts[e] ?? 0), 0);
+  return (
+    <>
+      <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
+        {floaters.map((f) => (
+          <span key={f.id} className="react-float absolute bottom-24 text-5xl" style={{ left: `${f.left}%` }}>
+            {f.emoji}
+          </span>
+        ))}
+      </div>
+      {total > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 glass rounded-full px-5 py-2 flex items-center gap-4">
+          {REACTIONS.filter((e) => (counts[e] ?? 0) > 0).map((e) => (
+            <span key={e} className="inline-flex items-center gap-1.5 text-xl">
+              {e}
+              <b className="text-base text-white/80">{counts[e]}</b>
+            </span>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

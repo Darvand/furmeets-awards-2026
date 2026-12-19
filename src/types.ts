@@ -69,7 +69,7 @@ export interface Category {
   isSpecial?: boolean;
 }
 
-export type SlideKind = 'welcome' | 'tribute' | 'section' | 'judges' | 'category' | 'finale';
+export type SlideKind = 'welcome' | 'tribute' | 'section' | 'judges' | 'category' | 'moment' | 'finale';
 
 export interface Slide {
   id: string;
@@ -123,6 +123,8 @@ export interface LiveState {
   voteRevealCount?: number;
   /** Desempate activo para una categoría de votación en vivo. */
   runoff?: RunoffState;
+  /** Slide "Su momento del año": id del momento destacado por el host ('' = ninguno). */
+  spotlightMomentId?: string;
 }
 
 export interface PresenceMember {
@@ -168,4 +170,17 @@ declare global {
       };
     };
   }
+}
+
+/** Comentario al host o "momento del año": mismo formato. */
+export interface SocialPost {
+  id: string;
+  ts: number;
+  token: string;
+  /** Perfil de la lista; la foto se resuelve al mostrar (incluye la foto que el votante cambió). */
+  pid?: string;
+  name: string;
+  text: string;
+  /** Reacciones: emoji -> cantidad (solo momentos). */
+  r?: Record<string, number>;
 }

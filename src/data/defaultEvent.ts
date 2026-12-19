@@ -169,6 +169,16 @@ function pid(name: string): string {
   return s;
 }
 
+const COUNCIL_IDS = ['Zelev', 'Donato', 'Furhex', 'Wolfrik', 'Darvand'].map(pid);
+
+export const MOMENT_SLIDE: Slide = {
+  id: 'slide-momento',
+  kind: 'moment',
+  title: 'Su momento del año',
+  subtitle: 'Cuéntanos tu momento favorito de 2026 desde tu celular y reacciona a los de los demás',
+  emoji: '✨',
+};
+
 export const DEFAULT_CATEGORIES: Category[] = [
   // ==================== 17 CATEGORÍAS OBJETIVAS (Imagen: "Los premios del grupo") ====================
   {
@@ -805,6 +815,26 @@ export const DEFAULT_CATEGORIES: Category[] = [
     voteDurationSec: 45,
   },
   {
+    id: 'vote-consejero',
+    type: 'live_vote',
+    title: 'El mejor consejero',
+    subtitle: 'Votación en vivo y anónima entre los miembros del consejo 🧑‍⚖️',
+    emoji: '🧑‍⚖️',
+    accentColor: '#38bdf8',
+    candidates: COUNCIL_IDS,
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-gracioso',
+    type: 'live_vote',
+    title: 'El furro más gracioso',
+    subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 😂',
+    emoji: '😂',
+    accentColor: '#facc15',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
     id: 'vote-furro-del-anio',
     type: 'live_vote',
     title: 'Furro del Año 2026',
@@ -873,9 +903,11 @@ export function buildSlidesFromCategories(categories: Category[]): Slide[] {
       subtitle: '30 categorías elegidas por el consejo',
       emoji: '🎖️',
     });
-    recognitions.forEach((c) =>
-      slides.push({ id: `slide-${c.id}`, kind: 'category', categoryId: c.id })
-    );
+    const middle = Math.floor(recognitions.length / 2);
+    recognitions.forEach((c, i) => {
+      if (i === middle) slides.push({ ...MOMENT_SLIDE });
+      slides.push({ id: `slide-${c.id}`, kind: 'category', categoryId: c.id });
+    });
   }
 
   if (liveVotes.length > 0) {
@@ -945,7 +977,7 @@ export function createDefaultLiveState(): LiveState {
  * configuraciones ya guardadas (localStorage/Firebase). Es idempotente y
  * determinista, así que Host, TV y votantes calculan lo mismo.
  */
-export function migrateConfig(config: EventConfig): EventConfig {
+function migrateArtista(config: EventConfig): EventConfig {
   const old = config.categories.find((c) => c.id === 'rec-artista');
   if (!old || old.type !== 'recognition') return config;
 
@@ -980,4 +1012,41 @@ export function migrateConfig(config: EventConfig): EventConfig {
     slides = [...rest.slice(0, at), moving, ...rest.slice(at)];
   }
   return { ...config, categories, slides };
+}
+
+const NEW_LIVE_IDS = ['vote-consejero', 'vote-gracioso'];
+
+/** Agrega las categorías nuevas de votación en vivo y el slide "Su momento del año" si faltan. */
+function migrateAdditions(config: EventConfig): EventConfig {
+  let categories = config.categories;
+  let slides = config.slides;
+  const isSpecialSlide = (s: Slide) =>
+    s.kind === 'category' && categories.find((c) => c.id === s.categoryId)?.isSpecial;
+
+  for (const id of NEW_LIVE_IDS) {
+    if (categories.some((c) => c.id === id)) continue;
+    const def = DEFAULT_CATEGORIES.find((c) => c.id === id);
+    if (!def) continue;
+    categories = [...categories, def];
+    if (!slides.some((s) => s.kind === 'category' && s.categoryId === id)) {
+      const at = slides.findIndex(isSpecialSlide);
+      const slide: Slide = { id: `slide-${id}`, kind: 'category', categoryId: id };
+      slides = at >= 0 ? [...slides.slice(0, at), slide, ...slides.slice(at)] : [...slides, slide];
+    }
+  }
+
+  if (!slides.some((s) => s.kind === 'moment')) {
+    const recIdx = slides
+      .map((s, i) => (s.kind === 'category' && categories.find((c) => c.id === s.categoryId)?.type === 'recognition' ? i : -1))
+      .filter((i) => i >= 0);
+    if (recIdx.length > 0) {
+      const at = recIdx[Math.floor(recIdx.length / 2)];
+      slides = [...slides.slice(0, at), { ...MOMENT_SLIDE }, ...slides.slice(at)];
+    }
+  }
+  return categories === config.categories && slides === config.slides ? config : { ...config, categories, slides };
+}
+
+export function migrateConfig(config: EventConfig): EventConfig {
+  return migrateAdditions(migrateArtista(config));
 }

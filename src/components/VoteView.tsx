@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  MessageCircle,
   Clock,
   LogOut,
   Search,
@@ -12,7 +13,7 @@ import {
   Vote,
   X,
 } from 'lucide-react';
-import type { Category, EventConfig, LiveState, Participant, PresenceMap, VotesMap } from '../types';
+import type { Category, EventConfig, LiveState, Participant, PresenceMap, SocialPost, VotesMap } from '../types';
 import {
   clearMyProfile,
   getActivePresenceCount,
@@ -26,6 +27,8 @@ import {
 import { fireMiniBurst } from '../lib/confetti';
 import { activeCandidates, matchesSearch, voteKey } from '../lib/voting';
 import { fileToAvatarDataUrl } from '../lib/image';
+import { newPostId, type SocialState } from '../lib/social';
+import { Composer, EmoteBar, PostCard } from './SocialParts';
 import { Avatar } from './Avatar';
 
 interface VoteViewProps {
@@ -35,6 +38,10 @@ interface VoteViewProps {
   presence: PresenceMap;
   onCastVote: (categoryId: string, voterToken: string, candidateId: string) => void;
   onChangeAvatar: (participantId: string, dataUrl: string | null) => void;
+  social: SocialState;
+  onPostSocial: (kind: 'comments' | 'moments', post: SocialPost) => void;
+  onReactMoment: (id: string, emoji: string) => void;
+  onReactWinner: (key: string, emoji: string) => void;
   onSendPresence: (token: string, profile: StoredProfile) => void;
   onSwitchMode: (mode: 'tv' | 'host') => void;
 }
@@ -46,6 +53,10 @@ export function VoteView({
   presence,
   onCastVote,
   onChangeAvatar,
+  social,
+  onPostSocial,
+  onReactMoment,
+  onReactWinner,
   onSendPresence,
   onSwitchMode,
 }: VoteViewProps) {
@@ -60,6 +71,8 @@ export function VoteView({
   const [rosterQuery, setRosterQuery] = useState('');
   const [photoSheet, setPhotoSheet] = useState<{ preview: string | null; busy: boolean; error: string | null } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [commentSent, setCommentSent] = useState(false);
   const inTelegram = useMemo(() => !!getTelegramUser(), []);
 
   // Auto-detect Telegram Mini App user if available
@@ -187,6 +200,19 @@ export function VoteView({
     setProfile(next);
     if (profile.participantId) onChangeAvatar(profile.participantId, null);
     setPhotoSheet(null);
+  };
+
+  const participantMap = useMemo(() => new Map(config.participants.map((p) => [p.id, p])), [config.participants]);
+  const sendPost = (kind: 'comments' | 'moments', text: string) => {
+    if (!profile) return;
+    onPostSocial(kind, {
+      id: newPostId(),
+      ts: Date.now(),
+      token: voterToken,
+      pid: profile.participantId,
+      name: profile.name,
+      text,
+    });
   };
 
   const handleVote = (candidateId: string) => {
@@ -534,8 +560,42 @@ export function VoteView({
           </div>
         )}
 
+        {/* SU MOMENTO DEL AÑO */}
+        {slide?.kind === 'moment' && (
+          <div className="space-y-4 animate-pop-in">
+            <div className="glass-gold rounded-3xl p-4 space-y-3">
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-200">✨ En vivo</div>
+                <h1 className="font-display font-black text-2xl leading-tight">Su momento del año</h1>
+                <p className="text-xs text-white/75 mt-1">
+                  Cuéntanos tu momento favorito de 2026 y reacciona a los de los demás.
+                </p>
+              </div>
+              <Composer
+                placeholder="Mi momento del año fue..."
+                buttonLabel="Publicar mi momento"
+                onSend={(t) => sendPost('moments', t)}
+              />
+            </div>
+            <div className="space-y-2.5">
+              {social.moments.length === 0 && (
+                <p className="text-center text-sm text-white/50 py-4">Sé el primero en compartir un momento ✨</p>
+              )}
+              {[...social.moments].reverse().map((m) => (
+                <PostCard
+                  key={m.id}
+                  post={m}
+                  participants={participantMap}
+                  spotlighted={live.spotlightMomentId === m.id}
+                  onReact={(e) => onReactMoment(m.id, e)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* WAITING / WATCHING TV */}
-        {!(category?.type === 'live_vote' && live.categoryStage === 'voting') && (
+        {!(category?.type === 'live_vote' && live.categoryStage === 'voting') && slide?.kind !== 'moment' && (
           <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 py-8 animate-pop-in">
             <div className="w-24 h-24 rounded-full glass flex items-center justify-center text-5xl animate-float-slow border-amber-400/35">
               {category ? category.emoji : slide?.emoji ?? '🏆'}
@@ -559,11 +619,55 @@ export function VoteView({
               <Users className="w-3.5 h-3.5" />
               {connectedCount} furros conectados en sala
             </div>
+            {slide?.kind === 'category' && category && live.categoryStage === 'winner' && (
+              <div className="w-full space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                  ¡Reacciona al ganador!
+                </div>
+                <EmoteBar
+                  counts={social.winner.key === voteKey(category.id, live) ? social.winner.counts : {}}
+                  onReact={(e) => onReactWinner(voteKey(category.id, live), e)}
+                />
+              </div>
+            )}
           </div>
         )}
       </main>
 
+      {commentOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" onClick={() => setCommentOpen(false)}>
+          <div className="glass rounded-3xl p-5 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-black text-lg">💬 Comentario para el host</h2>
+              <button onClick={() => setCommentOpen(false)} aria-label="Cerrar" className="text-white/60 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-[11px] text-white/55">
+              El host lo verá con tu nombre y tu foto. No es anónimo (tus votos sí lo son).
+            </p>
+            <Composer
+              placeholder="Escribe tu comentario..."
+              onSend={(t) => {
+                sendPost('comments', t);
+                setCommentSent(true);
+                setCommentOpen(false);
+                window.setTimeout(() => setCommentSent(false), 2500);
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {commentSent && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 glass px-4 py-2 rounded-full text-xs font-bold text-emerald-300">
+          Comentario enviado ✓
+        </div>
+      )}
+
       <footer className="max-w-md mx-auto w-full flex items-center justify-center gap-5 pt-4 text-[11px] text-white/40">
+        <button onClick={() => setCommentOpen(true)} className="text-amber-200/80 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer font-semibold">
+          <MessageCircle className="w-3.5 h-3.5" /> Comentar al host
+        </button>
         <button onClick={() => onSwitchMode('tv')} className="hover:text-white inline-flex items-center gap-1 cursor-pointer">
           <Tv className="w-3.5 h-3.5" /> TV
         </button>
