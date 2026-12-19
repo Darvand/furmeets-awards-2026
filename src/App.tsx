@@ -42,7 +42,11 @@ export function App() {
   );
 
   const clientRef = useRef<AwardsSyncClient | null>(null);
-  const config = useMemo(() => applyAvatars(snapshot.config), [snapshot.config]);
+  const [avatarOverrides, setAvatarOverrides] = useState<Record<string, string>>({});
+  const config = useMemo(
+    () => applyAvatars(snapshot.config, avatarOverrides),
+    [snapshot.config, avatarOverrides]
+  );
 
   useEffect(() => {
     const client = new AwardsSyncClient(
@@ -51,7 +55,8 @@ export function App() {
       (nextSnap, nextTransport) => {
         setSnapshot(nextSnap);
         setTransport(nextTransport);
-      }
+      },
+      setAvatarOverrides
     );
     clientRef.current = client;
     client.start();
@@ -98,6 +103,10 @@ export function App() {
     clientRef.current?.castVote(categoryId, voterToken, candidateId);
   }, []);
 
+  const handleChangeAvatar = useCallback((participantId: string, dataUrl: string | null) => {
+    clientRef.current?.setAvatarOverride(participantId, dataUrl);
+  }, []);
+
   const handleClearCategoryVotes = useCallback((categoryId: string) => {
     clientRef.current?.clearCategoryVotes(categoryId);
   }, []);
@@ -138,6 +147,7 @@ export function App() {
         votes={snapshot.votes}
         presence={snapshot.presence}
         onCastVote={handleCastVote}
+        onChangeAvatar={handleChangeAvatar}
         onSendPresence={handleSendPresence}
         onSwitchMode={(m) => switchMode(m)}
       />
@@ -147,7 +157,7 @@ export function App() {
   if (mode === 'host') {
     return (
       <HostPanel
-        config={config}
+        config={snapshot.config}
         live={snapshot.live}
         votes={snapshot.votes}
         presence={snapshot.presence}

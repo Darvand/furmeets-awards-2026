@@ -18,19 +18,22 @@ function slug(name: string): string {
 }
 
 /**
- * Rellena avatarUrl con las fotos descargadas de Telegram. No pisa un avatarUrl
- * ya definido (p. ej. editado desde el panel Host) y no se guarda en la config
+ * Rellena avatarUrl: primero la foto elegida por el votante (overrides), luego las
+ * descargadas de Telegram. No pisa un avatarUrl definido desde el panel Host y no se guarda en la config
  * persistida, así que sirve también con snapshots antiguos de localStorage/Firebase.
  */
-export function applyAvatars(config: EventConfig): EventConfig {
+export function applyAvatars(config: EventConfig, overrides: Record<string, string> = {}): EventConfig {
   const byId = new Map(config.participants.map((p) => [p.id, p]));
   const participants = config.participants.map((p) => {
+    // La foto que el propio votante eligió manda sobre todo lo demás.
+    if (overrides[p.id]) return { ...p, avatarUrl: overrides[p.id] };
     if (p.avatarUrl || !p.tgId || !AVATARS[p.tgId]) return p;
     return { ...p, avatarUrl: withBase(AVATARS[p.tgId]) };
   });
   const judges = config.judges.map((j) => {
-    if (j.avatarUrl) return j;
     const match = byId.get(slug(j.name));
+    if (match && overrides[match.id]) return { ...j, avatarUrl: overrides[match.id] };
+    if (j.avatarUrl) return j;
     const rel = match?.tgId ? AVATARS[match.tgId] : undefined;
     return rel ? { ...j, avatarUrl: withBase(rel) } : j;
   });

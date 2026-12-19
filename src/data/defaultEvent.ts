@@ -1,5 +1,8 @@
-import type { Category, EventConfig, Judge, LiveState, Participant, Slide } from '../types';
+import type { Category, EventConfig, Judge, LiveState, Participant, RunoffState, Slide } from '../types';
 import { EXTRACTED_MEMBERS } from './extractedMembers';
+
+/** Firebase descarta null/[]; por eso "sin desempate" es un objeto con round 0. */
+export const NO_RUNOFF: RunoffState = { categoryId: '', round: 0, candidateIds: [] };
 import avatarManifest from './avatarManifest.json';
 
 const AVATAR_SET = new Set<string>(avatarManifest as string[]);
@@ -933,5 +936,7 @@ export function createDefaultLiveState(): LiveState {
     muted: false,
     musicVolume: 0.75,
     ambientPlaying: false,
+    voteRevealCount: 0,
+    runoff: NO_RUNOFF,
   };
 }

@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   Clock,
   LogOut,
+  Search,
   Shield,
   Sparkles,
   Tv,
   Users,
   Vote,
+  X,
 } from 'lucide-react';
 import type { Category, EventConfig, LiveState, Participant, PresenceMap, VotesMap } from '../types';
 import {
@@ -21,6 +24,8 @@ import {
   type StoredProfile,
 } from '../lib/sync';
 import { fireMiniBurst } from '../lib/confetti';
+import { activeCandidates, matchesSearch, voteKey } from '../lib/voting';
+import { fileToAvatarDataUrl } from '../lib/image';
 import { Avatar } from './Avatar';
 
 interface VoteViewProps {
@@ -29,6 +34,7 @@ interface VoteViewProps {
   votes: VotesMap;
   presence: PresenceMap;
   onCastVote: (categoryId: string, voterToken: string, candidateId: string) => void;
+  onChangeAvatar: (participantId: string, dataUrl: string | null) => void;
   onSendPresence: (token: string, profile: StoredProfile) => void;
   onSwitchMode: (mode: 'tv' | 'host') => void;
 }
@@ -39,6 +45,7 @@ export function VoteView({
   votes,
   presence,
   onCastVote,
+  onChangeAvatar,
   onSendPresence,
   onSwitchMode,
 }: VoteViewProps) {
@@ -49,6 +56,11 @@ export function VoteView({
   const [manualSpecies, setManualSpecies] = useState('');
   const [nowMs, setNowMs] = useState(Date.now());
   const [justVotedId, setJustVotedId] = useState<string | null>(null);
+  const [candidateQuery, setCandidateQuery] = useState('');
+  const [rosterQuery, setRosterQuery] = useState('');
+  const [photoSheet, setPhotoSheet] = useState<{ preview: string | null; busy: boolean; error: string | null } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const inTelegram = useMemo(() => !!getTelegramUser(), []);
 
   // Auto-detect Telegram Mini App user if available
   useEffect(() => {
@@ -100,10 +112,12 @@ export function VoteView({
       : Math.max(0, live.votingRemainingMs);
   const remainingSec = Math.ceil(remainingMs / 1000);
 
-  const myVote = category ? votes[category.id]?.[voterToken] : undefined;
+  const activeKey = category ? voteKey(category.id, live) : '';
+  const isRunoff = !!category && activeKey !== category.id;
+  const myVote = category ? votes[activeKey]?.[voterToken] : undefined;
   const { total: totalVotes } = useMemo(
-    () => tallyVotes(category ? votes[category.id] : undefined),
-    [category, votes]
+    () => tallyVotes(category ? votes[activeKey] : undefined),
+    [category, votes, activeKey]
   );
   const connectedCount = Math.max(getActivePresenceCount(presence), Object.keys(presence).length, totalVotes, 1);
   const progressPct = Math.min(100, Math.round((totalVotes / connectedCount) * 100));
@@ -140,9 +154,44 @@ export function VoteView({
     onSendPresence(voterToken, next);
   };
 
+  const myParticipant = profile?.participantId
+    ? config.participants.find((p) => p.id === profile.participantId)
+    : undefined;
+  const myAvatar = myParticipant?.avatarUrl ?? profile?.photoUrl;
+
+  const onPickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoSheet({ preview: null, busy: true, error: null });
+    try {
+      setPhotoSheet({ preview: await fileToAvatarDataUrl(file), busy: false, error: null });
+    } catch {
+      setPhotoSheet({ preview: null, busy: false, error: 'No pude leer esa imagen. Prueba con otra.' });
+    }
+  };
+
+  const savePhoto = () => {
+    if (!profile || !photoSheet?.preview) return;
+    const next: StoredProfile = { ...profile, photoUrl: photoSheet.preview };
+    saveMyProfile(next);
+    setProfile(next);
+    if (profile.participantId) onChangeAvatar(profile.participantId, photoSheet.preview);
+    setPhotoSheet(null);
+  };
+
+  const restorePhoto = () => {
+    if (!profile) return;
+    const next: StoredProfile = { ...profile, photoUrl: undefined };
+    saveMyProfile(next);
+    setProfile(next);
+    if (profile.participantId) onChangeAvatar(profile.participantId, null);
+    setPhotoSheet(null);
+  };
+
   const handleVote = (candidateId: string) => {
     if (!category || live.votingStatus !== 'open') return;
-    onCastVote(category.id, voterToken, candidateId);
+    onCastVote(activeKey, voterToken, candidateId);
     setJustVotedId(candidateId);
     fireMiniBurst();
   };
@@ -171,8 +220,9 @@ export function VoteView({
             <h2 className="text-xs font-bold uppercase tracking-widest text-cyan-300">
               ¿Están en la lista? Toca tu perfil
             </h2>
+            <SearchBox value={rosterQuery} onChange={setRosterQuery} />
             <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
-              {config.participants.map((p) => (
+              {config.participants.filter((p) => matchesSearch(p, rosterQuery)).map((p) => (
                 <button
                   key={p.id}
                   onClick={() => pickFromRoster(p)}
@@ -185,6 +235,9 @@ export function VoteView({
                   </div>
                 </button>
               ))}
+              {config.participants.every((p) => !matchesSearch(p, rosterQuery)) && (
+                <p className="col-span-2 text-center text-xs text-white/50 py-3">Sin resultados</p>
+              )}
             </div>
           </div>
 
@@ -245,21 +298,29 @@ export function VoteView({
   }
 
   const candidateList: Participant[] =
-    category && category.type === 'live_vote'
-      ? category.candidates && category.candidates.length > 0
-        ? (category.candidates
-            .map((id) => config.participants.find((p) => p.id === id))
-            .filter(Boolean) as Participant[])
-        : config.participants
-      : [];
+    category && category.type === 'live_vote' ? activeCandidates(category, live, config.participants) : [];
+  const filteredCandidates = candidateList.filter((p) => matchesSearch(p, candidateQuery));
 
   return (
     <div className="gala-bg min-h-screen text-white p-4 pb-16 flex flex-col">
       {/* Compact top bar */}
       <header className="max-w-md mx-auto w-full flex items-center justify-between gap-2 pb-4">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-fuchsia-500 flex items-center justify-center text-sm font-black shrink-0">
-            {profile.name.slice(0, 1).toUpperCase()}
+          <div className="relative shrink-0">
+            <Avatar
+              name={profile.name}
+              avatarUrl={myAvatar}
+              emoji={myParticipant?.emoji ?? '🐾'}
+              color={myParticipant?.color ?? '#a855f7'}
+              size="sm"
+            />
+            <button
+              onClick={() => setPhotoSheet({ preview: null, busy: false, error: null })}
+              aria-label="Cambiar mi foto de perfil"
+              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-400 text-[#1a1004] flex items-center justify-center shadow-lg cursor-pointer active:scale-90"
+            >
+              <Camera className="w-3.5 h-3.5" />
+            </button>
           </div>
           <div className="min-w-0">
             <div className="text-sm font-bold truncate flex items-center gap-1.5">
@@ -271,16 +332,81 @@ export function VoteView({
             <div className="text-[11px] text-white/50 truncate">Sala {config.roomCode}</div>
           </div>
         </div>
-        <button
-          onClick={() => {
-            clearMyProfile();
-            setProfile(null);
-          }}
-          className="glass px-2.5 py-1.5 rounded-full text-[11px] text-white/60 hover:text-white inline-flex items-center gap-1 cursor-pointer"
-        >
-          <LogOut className="w-3 h-3" /> Cambiar
-        </button>
+        {/* Con Telegram el perfil viene de la cuenta: no se puede cambiar de identidad. */}
+        {profile.source !== 'telegram' && !inTelegram && (
+          <button
+            onClick={() => {
+              clearMyProfile();
+              setProfile(null);
+            }}
+            className="glass px-2.5 py-1.5 rounded-full text-[11px] text-white/60 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+          >
+            <LogOut className="w-3 h-3" /> Cambiar
+          </button>
+        )}
       </header>
+
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickPhoto} />
+
+      {photoSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4"
+          onClick={() => setPhotoSheet(null)}
+        >
+          <div
+            className="glass rounded-3xl p-5 w-full max-w-sm space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-black text-lg">Tu foto de perfil</h2>
+              <button onClick={() => setPhotoSheet(null)} aria-label="Cerrar" className="text-white/60 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex justify-center">
+              <Avatar
+                name={profile.name}
+                avatarUrl={photoSheet.preview ?? myAvatar}
+                emoji={myParticipant?.emoji ?? '🐾'}
+                color={myParticipant?.color ?? '#a855f7'}
+                size="xl"
+                glow={!!photoSheet.preview}
+              />
+            </div>
+            {photoSheet.error && <p className="text-xs text-rose-300">{photoSheet.error}</p>}
+            {!profile.participantId && (
+              <p className="text-[11px] text-white/50">
+                Solo se verá en tu celular: no estás vinculado a un perfil de la lista de la gala.
+              </p>
+            )}
+            <div className="space-y-2">
+              <button
+                onClick={() => fileRef.current?.click()}
+                disabled={photoSheet.busy}
+                className="w-full glass py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Camera className="w-4 h-4" /> {photoSheet.preview ? 'Elegir otra' : 'Elegir una foto'}
+              </button>
+              {photoSheet.preview && (
+                <button
+                  onClick={savePhoto}
+                  className="w-full py-3 rounded-xl font-display font-bold text-sm bg-gradient-to-r from-amber-400 to-amber-500 text-[#1a1004] cursor-pointer"
+                >
+                  Guardar foto
+                </button>
+              )}
+              {(profile.photoUrl || myParticipant) && (
+                <button
+                  onClick={restorePhoto}
+                  className="w-full text-xs text-white/55 hover:text-white py-1.5 cursor-pointer"
+                >
+                  Volver a mi foto original
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-md mx-auto w-full flex-1 flex flex-col gap-4">
         {/* LIVE VOTING OPEN */}
@@ -300,6 +426,11 @@ export function VoteView({
                 </span>
               </div>
               <div>
+                {isRunoff && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/25 border border-rose-400/50 text-[11px] font-extrabold uppercase tracking-wider text-rose-200">
+                    ⚔️ Desempate · solo los empatados
+                  </div>
+                )}
                 <h1 className="font-display font-black text-2xl leading-tight">
                   {category.emoji} {category.title}
                 </h1>
@@ -342,9 +473,23 @@ export function VoteView({
               </div>
             ) : null}
 
+            {live.votingStatus === 'open' && candidateList.length > 8 && (
+              <SearchBox
+                value={candidateQuery}
+                onChange={setCandidateQuery}
+                placeholder="Buscar por nombre o @usuario"
+                count={filteredCandidates.length}
+              />
+            )}
+
             {live.votingStatus === 'open' ? (
               <div className="grid grid-cols-2 gap-2.5">
-                {candidateList.map((p) => {
+                {filteredCandidates.length === 0 && (
+                  <p className="col-span-2 text-center text-sm text-white/55 py-6">
+                    Nadie coincide con “{candidateQuery}”
+                  </p>
+                )}
+                {filteredCandidates.map((p) => {
                   const selected = myVote === p.id;
                   return (
                     <button
@@ -426,6 +571,45 @@ export function VoteView({
           <Shield className="w-3.5 h-3.5" /> Panel Host
         </button>
       </footer>
+    </div>
+  );
+}
+
+
+function SearchBox({
+  value,
+  onChange,
+  placeholder = 'Buscar por nombre o @usuario',
+  count,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  count?: number;
+}) {
+  return (
+    <div className="relative">
+      <Search className="w-4 h-4 text-white/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <input
+        type="search"
+        inputMode="search"
+        autoCapitalize="none"
+        autoCorrect="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-xl bg-white/10 border border-white/15 pl-9 pr-16 py-2.5 text-sm outline-none focus:border-amber-400"
+      />
+      {value && (
+        <button
+          onClick={() => onChange('')}
+          aria-label="Limpiar búsqueda"
+          className="absolute right-2 top-1/2 -translate-y-1/2 text-white/60 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+        >
+          {count !== undefined && <span className="text-white/40">{count}</span>}
+          <X className="w-4 h-4" />
+        </button>
+      )}
     </div>
   );
 }

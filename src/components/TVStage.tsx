@@ -21,6 +21,8 @@ import type { Category, EventConfig, LiveState, Participant, PresenceMap, VotesM
 import { audioEngine } from '../lib/audio';
 import { fireWinnerConfetti } from '../lib/confetti';
 import { getActivePresenceCount, tallyVotes, type SyncTransport } from '../lib/sync';
+import { NO_RUNOFF } from '../data/defaultEvent';
+import { activeCandidates, revealSteps, tiedForFirst, voteKey } from '../lib/voting';
 import { Avatar } from './Avatar';
 import { QRCorner } from './QRCorner';
 
@@ -109,7 +111,7 @@ export function TVStage({
     const stageKey = `${slide?.id ?? ''}_${live.categoryStage}`;
     if (stageKey !== lastStageKeyRef.current) {
       lastStageKeyRef.current = stageKey;
-      if (slide?.kind === 'category' && live.categoryStage === 'winner') {
+      if (slide?.kind === 'category' && live.categoryStage === 'winner' && category?.type !== 'live_vote') {
         fireWinnerConfetti();
         audioEngine.stopTension();
         audioEngine.playCue('fanfare');
@@ -120,7 +122,7 @@ export function TVStage({
         audioEngine.playCue('fanfare');
       }
     }
-  }, [slide?.id, slide?.kind, live.categoryStage]);
+  }, [slide?.id, slide?.kind, live.categoryStage, category?.type]);
 
   // Final 10 seconds countdown tick
   useEffect(() => {
@@ -167,6 +169,8 @@ export function TVStage({
             currentSlideIndex: live.currentSlideIndex + 1,
             categoryStage: 'intro',
             revealedNomineeCount: 0,
+            voteRevealCount: 0,
+            runoff: NO_RUNOFF,
             votingStatus: 'idle',
           });
         }
@@ -177,6 +181,8 @@ export function TVStage({
             currentSlideIndex: live.currentSlideIndex - 1,
             categoryStage: 'intro',
             revealedNomineeCount: 0,
+            voteRevealCount: 0,
+            runoff: NO_RUNOFF,
             votingStatus: 'idle',
           });
         }
@@ -316,7 +322,7 @@ export function TVStage({
             live={live}
             config={config}
             participantMap={participantMap}
-            votes={votes[category.id]}
+            votes={votes[voteKey(category.id, live)]}
             connectedCount={connectedCount}
             remainingSec={remainingSec}
           />
@@ -992,6 +998,24 @@ function LiveVoteStageBody({
   remainingSec: number;
 }) {
   const { total, sorted } = useMemo(() => tallyVotes(votes), [votes]);
+  const lastRevealRef = useRef('');
+  useEffect(() => {
+    if (live.categoryStage !== 'winner' || !sorted.length) return;
+    const revealed = Math.min(live.voteRevealCount ?? 0, revealSteps(sorted));
+    const key = `${category.id}_${live.runoff?.round ?? 0}_${revealed}`;
+    if (key === lastRevealRef.current) return;
+    lastRevealRef.current = key;
+    if (revealed === 0) return;
+    if (revealed < revealSteps(sorted)) {
+      audioEngine.playCue('chime');
+    } else if (tiedForFirst(sorted).length > 1) {
+      audioEngine.playCue('tension');
+    } else {
+      fireWinnerConfetti();
+      audioEngine.stopTension();
+      audioEngine.playCue('fanfare');
+    }
+  }, [live.categoryStage, live.voteRevealCount, live.runoff?.round, sorted, category.id]);
   const participationDenominator = Math.max(connectedCount, total, config.participants.length > 0 ? 1 : 0);
   const progressPct =
     participationDenominator > 0 ? Math.min(100, Math.round((total / participationDenominator) * 100)) : 0;
@@ -1014,9 +1038,7 @@ function LiveVoteStageBody({
   }
 
   if (live.categoryStage === 'winner') {
-    const top = sorted[0];
-    const winner = top ? participantMap.get(top.candidateId) : undefined;
-    if (!top) {
+    if (!sorted.length) {
       return (
         <div className="glass rounded-3xl p-10 text-center space-y-2">
           <div className="text-5xl">🙈</div>
@@ -1025,77 +1047,137 @@ function LiveVoteStageBody({
       );
     }
 
-    return (
-      <div className="w-full max-w-4xl flex flex-col items-center gap-6 animate-winner">
-        <div className="glass-gold rounded-3xl px-10 py-8 flex flex-col sm:flex-row items-center gap-7 w-full justify-center">
-          <Avatar
-            name={winner?.name ?? 'Ganador'}
-            avatarUrl={winner?.avatarUrl}
-            emoji={winner?.emoji ?? '👑'}
-            color={winner?.color ?? category.accentColor}
-            size="2xl"
-            glow
-            crown
-          />
-          <div className="text-center sm:text-left space-y-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
-              <Trophy className="w-4 h-4" /> Elegido por la comunidad
-            </span>
-            <h3 className="font-display font-black text-5xl sm:text-6xl text-gold-gradient">
-              {winner?.name ?? top.candidateId}
-            </h3>
-            {winner?.species && (
-              <div className="text-lg text-white/80 font-semibold">
-                {winner.species} {winner.telegram ? `• ${winner.telegram}` : ''}
-              </div>
-            )}
-            <div className="text-2xl font-display font-extrabold text-cyan-300">
-              {top.percent}% ({top.count} {top.count === 1 ? 'voto' : 'votos'})
+    const steps = revealSteps(sorted);
+    const revealed = Math.min(live.voteRevealCount ?? 0, steps);
+    const done = revealed >= steps;
+    const tied = tiedForFirst(sorted);
+    const rankOf = (count: number) => sorted.findIndex((s) => s.count === count) + 1;
+    // Cuenta regresiva: primero el puesto más bajo del top, el #1 al final.
+    const shown = sorted.slice(steps - revealed, steps).reverse(); // de peor a mejor
+    const rest = done ? shown.filter((x) => rankOf(x.count) !== 1) : shown;
+    const top = sorted[0];
+    const winner = participantMap.get(top.candidateId);
+    const runoffRound = live.runoff && live.runoff.categoryId === category.id ? live.runoff.round : 0;
+
+    const row = (item: (typeof sorted)[number], isNewest: boolean) => {
+      const p = participantMap.get(item.candidateId);
+      const rank = rankOf(item.count);
+      return (
+        <div
+          key={item.candidateId}
+          className={`glass rounded-2xl px-5 py-3 flex items-center gap-4 ${
+            isNewest ? 'animate-pop-in border border-amber-400/60 shadow-[0_0_30px_rgba(251,191,36,0.25)]' : ''
+          }`}
+        >
+          <span className="font-display font-black text-3xl text-amber-300 w-14 text-center">#{rank}</span>
+          <Avatar name={p?.name ?? ''} avatarUrl={p?.avatarUrl} emoji={p?.emoji} color={p?.color} size="md" />
+          <div className="flex-1 min-w-0">
+            <div className="font-display font-extrabold text-2xl truncate">{p?.name ?? item.candidateId}</div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="font-display font-black text-3xl text-cyan-300 leading-none">{item.count}</div>
+            <div className="text-[11px] uppercase tracking-widest text-white/55">
+              {item.count === 1 ? 'voto' : 'votos'} · {item.percent}%
             </div>
           </div>
         </div>
+      );
+    };
 
-        {/* Full anonymous result breakdown */}
-        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {sorted.slice(0, 6).map((item, idx) => {
-            const p = participantMap.get(item.candidateId);
-            return (
-              <div key={item.candidateId} className="glass rounded-2xl p-3.5 flex items-center gap-3">
-                <span className="font-display font-black text-lg text-white/50 w-6">#{idx + 1}</span>
-                <Avatar name={p?.name ?? ''} avatarUrl={p?.avatarUrl} emoji={p?.emoji} color={p?.color} size="sm" />
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="font-bold truncate">{p?.name ?? item.candidateId}</span>
-                    <span className="font-bold text-amber-300 shrink-0">
-                      {item.percent}% ({item.count})
-                    </span>
+    return (
+      <div className="w-full max-w-3xl flex flex-col items-center gap-5">
+        {runoffRound > 0 && (
+          <span className="px-4 py-1 rounded-full bg-rose-500/25 border border-rose-400/50 text-xs font-extrabold uppercase tracking-[0.22em] text-rose-200">
+            ⚔️ Resultado del desempate{runoffRound > 1 ? ` #${runoffRound}` : ''}
+          </span>
+        )}
+
+        {revealed === 0 && (
+          <div className="glass-gold rounded-3xl px-12 py-10 flex flex-col items-center gap-3 animate-pop-in">
+            <div className="text-7xl">🏁</div>
+            <div className="font-display font-black text-4xl text-gold-gradient">
+              Top {steps} de la comunidad
+            </div>
+            <div className="text-white/70 text-lg">Total: {total} {total === 1 ? 'voto' : 'votos'}</div>
+          </div>
+        )}
+
+        {done && tied.length > 1 && (
+          <div className="glass-gold rounded-3xl px-10 py-7 w-full flex flex-col items-center gap-4 animate-winner border border-rose-400/50">
+            <span className="text-xs font-extrabold uppercase tracking-[0.25em] text-rose-200">
+              ⚔️ ¡Empate en el primer lugar!
+            </span>
+            <div className="flex flex-wrap justify-center gap-6">
+              {tied.map((id) => {
+                const p = participantMap.get(id);
+                const item = sorted.find((x) => x.candidateId === id)!;
+                return (
+                  <div key={id} className="flex flex-col items-center gap-2">
+                    <Avatar name={p?.name ?? ''} avatarUrl={p?.avatarUrl} emoji={p?.emoji} color={p?.color} size="xl" glow />
+                    <div className="font-display font-black text-2xl">{p?.name ?? id}</div>
+                    <div className="font-display font-extrabold text-xl text-cyan-300">
+                      {item.count} {item.count === 1 ? 'voto' : 'votos'}
+                    </div>
                   </div>
-                  <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-1000"
-                      style={{
-                        width: `${Math.max(4, item.percent)}%`,
-                        background: idx === 0 ? 'linear-gradient(90deg,#fbbf24,#f59e0b)' : p?.color ?? '#a855f7',
-                      }}
-                    />
-                  </div>
+                );
+              })}
+            </div>
+            <div className="text-white/70 text-base">Se decide en una votación de desempate</div>
+          </div>
+        )}
+
+        {done && tied.length <= 1 && (
+          <div className="glass-gold rounded-3xl px-10 py-8 flex flex-col sm:flex-row items-center gap-7 w-full justify-center animate-winner">
+            <Avatar
+              name={winner?.name ?? 'Ganador'}
+              avatarUrl={winner?.avatarUrl}
+              emoji={winner?.emoji ?? '👑'}
+              color={winner?.color ?? category.accentColor}
+              size="2xl"
+              glow
+              crown
+            />
+            <div className="text-center sm:text-left space-y-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
+                <Trophy className="w-4 h-4" /> Elegido por la comunidad
+              </span>
+              <h3 className="font-display font-black text-5xl sm:text-6xl text-gold-gradient">
+                {winner?.name ?? top.candidateId}
+              </h3>
+              {winner?.species && (
+                <div className="text-lg text-white/80 font-semibold">
+                  {winner.species} {winner.telegram ? `• ${winner.telegram}` : ''}
                 </div>
+              )}
+              <div className="text-2xl font-display font-extrabold text-cyan-300">
+                {top.count} {top.count === 1 ? 'voto' : 'votos'} ({top.percent}%)
               </div>
-            );
-          })}
-        </div>
+            </div>
+          </div>
+        )}
+
+        {rest.length > 0 && (
+          <div className={`w-full ${done ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'flex flex-col gap-3'}`}>
+            {(done ? [...rest].reverse() : rest).map((item, i, arr) =>
+              row(item, !done && i === arr.length - 1)
+            )}
+          </div>
+        )}
       </div>
     );
   }
 
   // ACTIVE VOTING SCREEN: Timer + Anonymous Participation Progress Bar!
-  const candidates =
-    category.candidates && category.candidates.length > 0
-      ? category.candidates.map((id) => participantMap.get(id)).filter(Boolean) as Participant[]
-      : config.participants;
+  const candidates = activeCandidates(category, live, config.participants);
+  const inRunoff = !!live.runoff && live.runoff.round > 0 && live.runoff.categoryId === category.id;
 
   return (
     <div className="w-full max-w-4xl flex flex-col items-center gap-6 animate-pop-in">
+      {inRunoff && (
+        <span className="px-5 py-1.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-sm font-extrabold uppercase tracking-[0.22em] text-rose-200 animate-pulse">
+          ⚔️ Votación de desempate · {candidates.length} empatados
+        </span>
+      )}
       {/* Timer + Status Pill */}
       <div className="glass rounded-3xl px-8 py-6 w-full flex flex-col md:flex-row items-center justify-between gap-6 border border-fuchsia-400/35 shadow-[0_0_50px_rgba(168,85,247,0.22)]">
         <div className="flex items-center gap-5">

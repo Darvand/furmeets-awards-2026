@@ -97,6 +97,13 @@ export interface EventConfig {
   slides: Slide[];
 }
 
+export interface RunoffState {
+  categoryId: string;
+  /** 1 = primer desempate, 2 = segundo, ... */
+  round: number;
+  candidateIds: string[];
+}
+
 export interface LiveState {
   currentSlideIndex: number;
   categoryStage: CategoryStage;
@@ -112,6 +119,10 @@ export interface LiveState {
   muted: boolean;
   musicVolume: number;
   ambientPlaying: boolean;
+  /** Votación en vivo: cuántos puestos del top 5 ya se revelaron (0 = ninguno). */
+  voteRevealCount?: number;
+  /** Desempate activo para una categoría de votación en vivo. */
+  runoff?: RunoffState;
 }
 
 export interface PresenceMember {

@@ -38,6 +38,8 @@ import type {
 } from '../types';
 import { buildSlidesFromCategories, createDefaultConfig, createDefaultLiveState } from '../data/defaultEvent';
 import { buildJoinUrl, getActivePresenceCount, tallyVotes, type SyncTransport } from '../lib/sync';
+import { NO_RUNOFF } from '../data/defaultEvent';
+import { revealSteps, tiedForFirst, voteKey } from '../lib/voting';
 import { Avatar } from './Avatar';
 
 interface HostPanelProps {
@@ -94,7 +96,13 @@ export function HostPanel({
   );
 
   const connectedCount = Math.max(getActivePresenceCount(presence), Object.keys(presence).length);
-  const currentVotes = category ? tallyVotes(votes[category.id]) : { counts: {}, total: 0, sorted: [] };
+  const activeVoteKey = category ? voteKey(category.id, live) : '';
+  const currentVotes = category ? tallyVotes(votes[activeVoteKey]) : { counts: {}, total: 0, sorted: [] };
+  const runoffRound = category && live.runoff && live.runoff.categoryId === category.id ? live.runoff.round : 0;
+  const revealTotal = revealSteps(currentVotes.sorted);
+  const revealedNow = Math.min(live.voteRevealCount ?? 0, revealTotal);
+  const tiedIds = tiedForFirst(currentVotes.sorted);
+  const nameOf = (id: string) => config.participants.find((p) => p.id === id)?.name ?? id;
 
   const copyText = (text: string, label: string) => {
     navigator.clipboard?.writeText(text).catch(() => {});
@@ -123,6 +131,8 @@ export function HostPanel({
       currentSlideIndex: clamped,
       categoryStage: 'intro',
       revealedNomineeCount: 0,
+      voteRevealCount: 0,
+      runoff: NO_RUNOFF,
       votingStatus: 'idle',
       votingEndsAt: null,
       votingRemainingMs: defaultDur,
@@ -135,6 +145,7 @@ export function HostPanel({
       const dur = Math.max(5000, live.votingRemainingMs || (category.voteDurationSec ?? 45) * 1000);
       onUpdateLive({
         categoryStage: 'voting',
+        voteRevealCount: 0,
         votingStatus: 'open',
         votingEndsAt: Date.now() + dur,
         votingRemainingMs: dur,
@@ -143,6 +154,7 @@ export function HostPanel({
     } else {
       onUpdateLive({
         categoryStage: stage,
+        ...(stage === 'winner' || stage === 'suspense' ? { voteRevealCount: 0 } : {}),
         votingStatus: stage === 'voting' ? 'open' : live.votingStatus === 'open' ? 'closed' : live.votingStatus,
       });
     }
@@ -182,6 +194,22 @@ export function HostPanel({
         votingEndsAt: Date.now() + rem,
       });
     }
+  };
+
+  const startRunoff = () => {
+    if (!category || tiedIds.length < 2) return;
+    const names = tiedIds.map(nameOf).join(', ');
+    if (!confirm(`¿Iniciar votación de desempate entre ${names}? Se abrirá de inmediato.`)) return;
+    const dur = (category.voteDurationSec ?? 45) * 1000;
+    onUpdateLive({
+      runoff: { categoryId: category.id, round: runoffRound + 1, candidateIds: tiedIds },
+      categoryStage: 'voting',
+      voteRevealCount: 0,
+      votingStatus: 'open',
+      votingEndsAt: Date.now() + dur,
+      votingRemainingMs: dur,
+      votingTotalDurationMs: dur,
+    });
   };
 
   const closeVote = () => {
@@ -540,6 +568,65 @@ export function HostPanel({
               </div>
             )}
 
+            {/* Revelado del top 5 + desempate (votación en vivo) */}
+            {category?.type === 'live_vote' && live.categoryStage === 'winner' && (
+              <div className="glass rounded-3xl p-4 space-y-3 border border-amber-400/35">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-extrabold uppercase tracking-widest text-amber-300">
+                    🏆 Revelar top {revealTotal || 5}
+                    {runoffRound > 0 ? ` · desempate #${runoffRound}` : ''}
+                  </h2>
+                  <span className="font-display font-black text-lg text-white">
+                    {revealedNow}/{revealTotal}
+                  </span>
+                </div>
+                {revealTotal === 0 ? (
+                  <p className="text-xs text-white/60">Aún no hay votos en esta ronda.</p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        onClick={() => onUpdateLive({ voteRevealCount: Math.min(revealTotal, revealedNow + 1) })}
+                        disabled={revealedNow >= revealTotal}
+                        className="col-span-2 bg-gradient-to-r from-amber-400 to-amber-500 text-[#1a1004] py-3 rounded-xl text-sm font-display font-bold disabled:opacity-35 cursor-pointer active:scale-95"
+                      >
+                        {revealedNow === 0
+                          ? `Revelar #${revealTotal}`
+                          : revealedNow + 1 === revealTotal
+                          ? 'Revelar #1 🥇'
+                          : `Revelar #${revealTotal - revealedNow}`}
+                      </button>
+                      <button
+                        onClick={() => onUpdateLive({ voteRevealCount: 0 })}
+                        className="glass py-3 rounded-xl text-xs font-bold text-white/70 cursor-pointer"
+                      >
+                        Reiniciar
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => onUpdateLive({ voteRevealCount: revealTotal })}
+                      className="w-full glass py-2 rounded-xl text-xs font-semibold text-white/60 cursor-pointer"
+                    >
+                      Mostrar todo de una vez
+                    </button>
+                  </>
+                )}
+                {revealedNow >= revealTotal && revealTotal > 0 && tiedIds.length > 1 && (
+                  <div className="rounded-2xl border border-rose-400/50 bg-rose-500/15 p-3 space-y-2">
+                    <p className="text-sm font-bold text-rose-100">
+                      ⚔️ Empate en 1.º lugar: {tiedIds.map(nameOf).join(', ')} ({currentVotes.sorted[0]?.count} votos c/u)
+                    </p>
+                    <button
+                      onClick={startRunoff}
+                      className="w-full bg-rose-500 text-white py-3 rounded-xl text-sm font-display font-bold cursor-pointer active:scale-95"
+                    >
+                      Votación de desempate con los {tiedIds.length} empatados
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Live Voting Timer Controls */}
             {category?.type === 'live_vote' && (
               <div className="glass rounded-3xl p-4 space-y-3 border border-fuchsia-400/35">
@@ -589,8 +676,8 @@ export function HostPanel({
                   </button>
                   <button
                     onClick={() => {
-                      if (confirm('¿Reiniciar los votos de esta categoría?')) {
-                        onClearCategoryVotes(category.id);
+                      if (confirm(runoffRound > 0 ? '¿Reiniciar los votos del desempate?' : '¿Reiniciar los votos de esta categoría?')) {
+                        onClearCategoryVotes(activeVoteKey);
                       }
                     }}
                     className="glass py-2.5 rounded-xl text-xs font-bold text-white/70 flex items-center justify-center gap-1 cursor-pointer"

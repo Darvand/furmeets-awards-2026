@@ -126,6 +126,9 @@ export class AwardsSyncClient {
   private firebaseUrl: string;
   private channel: BroadcastChannel | null = null;
   private onSnapshot: (snap: SyncSnapshot, transport: SyncTransport) => void;
+  private onAvatars?: (overrides: Record<string, string>) => void;
+  private avatarOverrides: Record<string, { v: number; d: string }> = {};
+  private avatarTimer: number | null = null;
   private pollTimer: number | null = null;
   private eventSource: EventSource | null = null;
   private lastKnownSnapshot: SyncSnapshot;
@@ -133,8 +136,10 @@ export class AwardsSyncClient {
   constructor(
     roomCode: string,
     firebaseUrl: string,
-    onSnapshot: (snap: SyncSnapshot, transport: SyncTransport) => void
+    onSnapshot: (snap: SyncSnapshot, transport: SyncTransport) => void,
+    onAvatars?: (overrides: Record<string, string>) => void
   ) {
+    this.onAvatars = onAvatars;
     this.roomCode = roomCode;
     this.firebaseUrl = normalizeFirebaseUrl(firebaseUrl);
     this.onSnapshot = onSnapshot;
@@ -156,6 +161,13 @@ export class AwardsSyncClient {
         if (ev.data?.type === 'snapshot' && ev.data.payload) {
           this.lastKnownSnapshot = ev.data.payload;
           this.onSnapshot(ev.data.payload, this.getTransport());
+        } else if (ev.data?.type === 'avatar' && ev.data.id) {
+          if (ev.data.dataUrl) {
+            this.avatarOverrides[ev.data.id] = { v: ev.data.v ?? Date.now(), d: ev.data.dataUrl };
+          } else {
+            delete this.avatarOverrides[ev.data.id];
+          }
+          this.emitAvatars(false);
         }
       };
     }
@@ -163,10 +175,105 @@ export class AwardsSyncClient {
     // Listen to localStorage changes across tabs as fallback
     window.addEventListener('storage', this.handleStorageEvent);
 
+    this.loadAvatarCache();
     if (this.firebaseUrl) {
       this.startFirebaseSync();
+      this.startAvatarSync();
     } else {
       this.onSnapshot(this.lastKnownSnapshot, 'local');
+    }
+  }
+
+  /* ---------- Fotos de perfil elegidas por los votantes ----------
+   * Viven fuera de rooms/<sala> para que el polling de 2 s no las descargue
+   * una y otra vez: solo se consulta un mapa diminuto de versiones y cada
+   * imagen se baja una única vez por cambio.
+   */
+  private avatarKey() {
+    return `furros_awards_avatar_overrides_${this.roomCode}`;
+  }
+
+  private loadAvatarCache() {
+    try {
+      const raw = localStorage.getItem(this.avatarKey());
+      if (raw) this.avatarOverrides = JSON.parse(raw);
+    } catch {
+      // ignore
+    }
+    this.emitAvatars(false);
+  }
+
+  private emitAvatars(persist = true) {
+    if (persist) {
+      try {
+        localStorage.setItem(this.avatarKey(), JSON.stringify(this.avatarOverrides));
+      } catch {
+        // cuota llena: seguimos en memoria
+      }
+    }
+    const flat: Record<string, string> = {};
+    Object.entries(this.avatarOverrides).forEach(([id, a]) => (flat[id] = a.d));
+    this.onAvatars?.(flat);
+  }
+
+  private avatarPath(sub: string) {
+    return `${this.firebaseUrl}/room-avatars/${encodeURIComponent(this.roomCode)}/${sub}.json`;
+  }
+
+  private startAvatarSync() {
+    const tick = async () => {
+      try {
+        const res = await fetch(this.avatarPath('meta'));
+        if (!res.ok) return;
+        const meta = ((await res.json()) ?? {}) as Record<string, number>;
+        let changed = false;
+        for (const id of Object.keys(this.avatarOverrides)) {
+          if (!(id in meta)) {
+            delete this.avatarOverrides[id];
+            changed = true;
+          }
+        }
+        for (const [id, v] of Object.entries(meta)) {
+          if (this.avatarOverrides[id]?.v === v) continue;
+          const r = await fetch(this.avatarPath(`data/${encodeURIComponent(id)}`));
+          if (!r.ok) continue;
+          const d = await r.json();
+          if (typeof d === 'string' && d.startsWith('data:image/')) {
+            this.avatarOverrides[id] = { v, d };
+            changed = true;
+          }
+        }
+        if (changed) this.emitAvatars();
+      } catch {
+        // errores de red transitorios
+      }
+    };
+    void tick();
+    this.avatarTimer = window.setInterval(tick, 5000);
+  }
+
+  async setAvatarOverride(participantId: string, dataUrl: string | null) {
+    const v = Date.now();
+    if (dataUrl) this.avatarOverrides[participantId] = { v, d: dataUrl };
+    else delete this.avatarOverrides[participantId];
+    this.emitAvatars();
+    this.channel?.postMessage({ type: 'avatar', id: participantId, dataUrl, v });
+    if (!this.firebaseUrl) return;
+    const id = encodeURIComponent(participantId);
+    if (dataUrl) {
+      await fetch(this.avatarPath(`data/${id}`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dataUrl),
+      }).catch(() => {});
+      await fetch(this.avatarPath(`meta/${id}`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(v),
+      }).catch(() => {});
+    } else {
+      await fetch(this.avatarPath(`meta/${id}`), { method: 'DELETE' }).catch(() => {});
+      await fetch(this.avatarPath(`data/${id}`), { method: 'DELETE' }).catch(() => {});
     }
   }
 
@@ -179,6 +286,10 @@ export class AwardsSyncClient {
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
+    }
+    if (this.avatarTimer) {
+      clearInterval(this.avatarTimer);
+      this.avatarTimer = null;
     }
     if (this.eventSource) {
       this.eventSource.close();
