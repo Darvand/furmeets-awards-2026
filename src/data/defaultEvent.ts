@@ -169,8 +169,6 @@ function pid(name: string): string {
   return s;
 }
 
-const COUNCIL_IDS = ['Zelev', 'Donato', 'Furhex', 'Wolfrik', 'Darvand'].map(pid);
-
 export const MOMENT_SLIDE: Slide = {
   id: 'slide-momento',
   kind: 'moment',
@@ -711,18 +709,6 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nominees: ['Orion', 'Chester'].map(pid),
     winnerId: pid('Orion'),
   },
-  {
-    id: 'rec-palabroso',
-    type: 'recognition',
-    title: 'El más palabroso',
-    subtitle: 'Habla hasta por los codos',
-    emoji: '🗣️',
-    accentColor: '#fbbf24',
-    nominees: ['Farro', 'Chester', 'Wander', 'Kida', 'Demi', 'Luto', 'Gizmo', 'Taro', 'Jay'].map(pid),
-    winnerStatus: 'pending',
-    judgeNote: 'Ganador por definir en vivo.',
-  },
-
   // ==================== 8 VOTACIONES EN VIVO + 1 ESPECIAL ====================
   {
     id: 'vote-popufur',
@@ -815,13 +801,33 @@ export const DEFAULT_CATEGORIES: Category[] = [
     voteDurationSec: 45,
   },
   {
+    id: 'rec-palabroso',
+    type: 'live_vote',
+    title: 'El más palabroso',
+    subtitle: 'El más grosero: suelta insultos y malas palabras a cada rato 🤬',
+    emoji: '🤬',
+    accentColor: '#ef4444',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-otaku',
+    type: 'live_vote',
+    title: 'El furro más otaku',
+    subtitle: 'Anime, manga y mucho más — votación en vivo y anónima 🎌',
+    emoji: '🎌',
+    accentColor: '#f43f5e',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
     id: 'vote-consejero',
     type: 'live_vote',
     title: 'El mejor consejero',
-    subtitle: 'Votación en vivo y anónima entre los miembros del consejo 🧑‍⚖️',
+    subtitle: 'Siempre listo para aconsejarte y escuchar tus situaciones 🧑‍⚖️',
     emoji: '🧑‍⚖️',
     accentColor: '#38bdf8',
-    candidates: COUNCIL_IDS,
+    candidates: [],
     voteDurationSec: 45,
   },
   {
@@ -977,17 +983,21 @@ export function createDefaultLiveState(): LiveState {
  * configuraciones ya guardadas (localStorage/Firebase). Es idempotente y
  * determinista, así que Host, TV y votantes calculan lo mismo.
  */
-function migrateArtista(config: EventConfig): EventConfig {
-  const old = config.categories.find((c) => c.id === 'rec-artista');
+function migrateToLive(
+  config: EventConfig,
+  id: string,
+  patch: Pick<Category, 'subtitle'> & Partial<Pick<Category, 'emoji' | 'accentColor'>>
+): EventConfig {
+  const old = config.categories.find((c) => c.id === id);
   if (!old || old.type !== 'recognition') return config;
 
   const migrated: Category = {
     id: old.id,
     type: 'live_vote',
     title: old.title,
-    subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨',
-    emoji: old.emoji,
-    accentColor: old.accentColor,
+    subtitle: patch.subtitle,
+    emoji: patch.emoji ?? old.emoji,
+    accentColor: patch.accentColor ?? old.accentColor,
     candidates: [], // vacío = vota todo el grupo
     voteDurationSec: 45,
   };
@@ -1014,7 +1024,7 @@ function migrateArtista(config: EventConfig): EventConfig {
   return { ...config, categories, slides };
 }
 
-const NEW_LIVE_IDS = ['vote-consejero', 'vote-gracioso'];
+const NEW_LIVE_IDS = ['vote-consejero', 'vote-gracioso', 'vote-otaku'];
 
 /** Agrega las categorías nuevas de votación en vivo y el slide "Su momento del año" si faltan. */
 function migrateAdditions(config: EventConfig): EventConfig {
@@ -1047,6 +1057,28 @@ function migrateAdditions(config: EventConfig): EventConfig {
   return categories === config.categories && slides === config.slides ? config : { ...config, categories, slides };
 }
 
+/** "El mejor consejero" ya no es el consejo: es quien da buenos consejos (vota todo el grupo). */
+function migrateConsejero(config: EventConfig): EventConfig {
+  const c = config.categories.find((x) => x.id === 'vote-consejero');
+  const def = DEFAULT_CATEGORIES.find((x) => x.id === 'vote-consejero');
+  const council = ['zelev', 'donato', 'furhex', 'wolfrik', 'darvand'];
+  // Solo corrige la versión anterior (exactamente los 5 del consejo); respeta ediciones del host.
+  const isOld = !!c?.candidates && c.candidates.length === 5 && council.every((id) => c.candidates!.includes(id));
+  if (!c || !def || !isOld) return config;
+  return {
+    ...config,
+    categories: config.categories.map((x) =>
+      x.id === c.id ? { ...x, subtitle: def.subtitle, candidates: [] } : x
+    ),
+  };
+}
+
 export function migrateConfig(config: EventConfig): EventConfig {
-  return migrateAdditions(migrateArtista(config));
+  let c = migrateToLive(config, 'rec-artista', { subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨' });
+  c = migrateToLive(c, 'rec-palabroso', {
+    subtitle: 'El más grosero: suelta insultos y malas palabras a cada rato 🤬',
+    emoji: '🤬',
+    accentColor: '#ef4444',
+  });
+  return migrateConsejero(migrateAdditions(c));
 }

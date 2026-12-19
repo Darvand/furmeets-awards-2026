@@ -638,13 +638,13 @@ export function VoteView({
         <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" onClick={() => setCommentOpen(false)}>
           <div className="glass rounded-3xl p-5 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h2 className="font-display font-black text-lg">💬 Comentario para el host</h2>
+              <h2 className="font-display font-black text-lg">💬 Comentar en el chat en vivo</h2>
               <button onClick={() => setCommentOpen(false)} aria-label="Cerrar" className="text-white/60 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-[11px] text-white/55">
-              El host lo verá con tu nombre y tu foto. No es anónimo (tus votos sí lo son).
+              Saldrá en la pantalla con tu nombre y tu foto. No es anónimo (tus votos sí lo son).
             </p>
             <Composer
               placeholder="Escribe tu comentario..."
@@ -666,7 +666,7 @@ export function VoteView({
 
       <footer className="max-w-md mx-auto w-full flex items-center justify-center gap-5 pt-4 text-[11px] text-white/40">
         <button onClick={() => setCommentOpen(true)} className="text-amber-200/80 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer font-semibold">
-          <MessageCircle className="w-3.5 h-3.5" /> Comentar al host
+          <MessageCircle className="w-3.5 h-3.5" /> Comentar en el chat
         </button>
         <button onClick={() => onSwitchMode('tv')} className="hover:text-white inline-flex items-center gap-1 cursor-pointer">
           <Tv className="w-3.5 h-3.5" /> TV

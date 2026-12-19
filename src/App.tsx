@@ -92,7 +92,7 @@ export function App() {
       : null;
   useEffect(() => {
     socialRef.current?.setWatch({
-      comments: mode === 'host',
+      comments: mode === 'tv',
       moments: onMomentSlide,
       winnerKey,
     });
@@ -103,6 +103,9 @@ export function App() {
   }, []);
   const handleDeleteSocial = useCallback((kind: 'comments' | 'moments', id: string) => {
     void socialRef.current?.deletePost(kind, id);
+  }, []);
+  const handleClearComments = useCallback(() => {
+    void socialRef.current?.clearComments();
   }, []);
   const handleReactMoment = useCallback((id: string, emoji: string) => {
     void socialRef.current?.reactMoment(id, emoji);
@@ -214,6 +217,7 @@ export function App() {
         onClearCategoryVotes={handleClearCategoryVotes}
         social={social}
         onDeleteSocial={handleDeleteSocial}
+        onClearComments={handleClearComments}
         onResetAll={handleResetAll}
         onSwitchMode={(m) => switchMode(m)}
       />

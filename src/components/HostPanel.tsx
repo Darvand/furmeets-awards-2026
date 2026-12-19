@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -57,10 +57,11 @@ interface HostPanelProps {
   onResetAll: (config: EventConfig, live: LiveState) => void;
   social: SocialState;
   onDeleteSocial: (kind: 'comments' | 'moments', id: string) => void;
+  onClearComments: () => void;
   onSwitchMode: (mode: 'tv' | 'vote') => void;
 }
 
-type HostTab = 'remote' | 'chat' | 'audio' | 'participants' | 'judges' | 'settings';
+type HostTab = 'remote' | 'audio' | 'participants' | 'judges' | 'settings';
 
 const RANDOM_COLORS = ['#7c3aed', '#06b6d4', '#f59e0b', '#ec4899', '#22c55e', '#f97316', '#38bdf8', '#e879f9'];
 
@@ -76,6 +77,7 @@ export function HostPanel({
   onResetAll,
   social,
   onDeleteSocial,
+  onClearComments,
   onSwitchMode,
 }: HostPanelProps) {
   const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem('furros_host_unlocked') === '1');
@@ -83,7 +85,6 @@ export function HostPanel({
   const [pinError, setPinError] = useState(false);
   const [tab, setTab] = useState<HostTab>('remote');
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
-  const [seenComments, setSeenComments] = useState(0);
   const participantMap = useMemo(() => new Map(config.participants.map((p) => [p.id, p])), [config.participants]);
 
   // Participant form state
@@ -103,11 +104,6 @@ export function HostPanel({
     () => (slide?.kind === 'category' ? config.categories.find((c) => c.id === slide.categoryId) : undefined),
     [slide, config.categories]
   );
-
-  useEffect(() => {
-    if (tab === 'chat') setSeenComments(social.comments.length);
-  }, [tab, social.comments.length]);
-  const unseenComments = tab === 'chat' ? 0 : Math.max(0, social.comments.length - seenComments);
 
   const connectedCount = Math.max(getActivePresenceCount(presence), Object.keys(presence).length);
   const activeVoteKey = category ? voteKey(category.id, live) : '';
@@ -434,7 +430,6 @@ export function HostPanel({
           {(
             [
               { id: 'remote', label: 'Remoto', icon: Sparkles },
-              { id: 'chat', label: unseenComments > 0 ? `Comentarios (${unseenComments})` : 'Comentarios', icon: MessageCircle },
               { id: 'audio', label: 'Música', icon: Music },
               { id: 'participants', label: `Perfiles (${config.participants.length})`, icon: Users },
               { id: 'judges', label: 'Jurados', icon: Trophy },
@@ -583,6 +578,31 @@ export function HostPanel({
                 )}
               </div>
             )}
+
+            {/* Chat en vivo en la TV */}
+            <div className="glass rounded-3xl p-3 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-widest text-cyan-300 inline-flex items-center gap-1.5">
+                <MessageCircle className="w-4 h-4" /> Chat en la TV
+              </span>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => onUpdateLive({ chatHidden: !live.chatHidden })}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                    live.chatHidden ? 'glass text-white/70' : 'bg-cyan-400 text-[#071318]'
+                  }`}
+                >
+                  {live.chatHidden ? 'Mostrar' : 'Visible'}
+                </button>
+                <button
+                  onClick={() => {
+                    if (confirm('¿Borrar todos los comentarios del chat?')) onClearComments();
+                  }}
+                  className="glass px-3 py-1.5 rounded-xl text-xs font-bold text-white/70 cursor-pointer"
+                >
+                  Limpiar
+                </button>
+              </div>
+            </div>
 
             {/* Su momento del año: feed en vivo para que el host interactúe */}
             {slide?.kind === 'moment' && (
@@ -825,32 +845,6 @@ export function HostPanel({
                 })}
               </div>
             </div>
-          </div>
-        )}
-
-        {/* ==================== TAB: COMENTARIOS ==================== */}
-        {tab === 'chat' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-extrabold uppercase tracking-widest text-cyan-300">
-                💬 Comentarios del público ({social.comments.length})
-              </h2>
-              <span className="text-[11px] text-white/45">Se actualizan solos</span>
-            </div>
-            {social.comments.length === 0 ? (
-              <div className="glass rounded-2xl p-6 text-center text-sm text-white/55">
-                Cuando alguien escriba desde su celular, aparecerá aquí con su nombre y foto.
-              </div>
-            ) : (
-              [...social.comments].reverse().map((c) => (
-                <PostCard
-                  key={c.id}
-                  post={c}
-                  participants={participantMap}
-                  onDelete={() => onDeleteSocial('comments', c.id)}
-                />
-              ))
-            )}
           </div>
         )}
 

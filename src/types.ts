@@ -125,6 +125,8 @@ export interface LiveState {
   runoff?: RunoffState;
   /** Slide "Su momento del año": id del momento destacado por el host ('' = ninguno). */
   spotlightMomentId?: string;
+  /** Panel de comentarios en la TV (por defecto visible). */
+  chatHidden?: boolean;
 }
 
 export interface PresenceMember {

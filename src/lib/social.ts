@@ -190,6 +190,17 @@ export class SocialClient {
     await fetch(this.url(`${kind}/${id}`), { method: 'DELETE' }).catch(() => {});
   }
 
+  async clearComments() {
+    if (!this.fb) {
+      this.local.comments = [];
+      this.saveLocal();
+      return;
+    }
+    this.state = { ...this.state, comments: [] };
+    this.onState(this.state);
+    await fetch(this.url('comments'), { method: 'DELETE' }).catch(() => {});
+  }
+
   async reactMoment(id: string, emoji: string) {
     if (!this.fb) {
       this.local.moments = this.local.moments.map((p) =>

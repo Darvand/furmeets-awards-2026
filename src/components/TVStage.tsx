@@ -289,7 +289,11 @@ export function TVStage({
       </header>
 
       {/* Main Stage Area */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 lg:px-14 pb-8 pt-2 overflow-hidden">
+      <main
+        className={`relative z-10 flex-1 flex flex-col items-center justify-center px-6 lg:px-14 pb-8 pt-2 overflow-hidden transition-[padding] ${
+          live.chatHidden ? '' : 'lg:pr-[22rem]'
+        }`}
+      >
         {slide?.kind === 'welcome' && (
           <WelcomeSlide
             config={config}
@@ -347,6 +351,8 @@ export function TVStage({
           <FinaleSlide config={config} />
         )}
       </main>
+
+      {!live.chatHidden && <ChatPanel comments={social.comments} participantMap={participantMap} />}
 
       {slide?.kind === 'category' && category && live.categoryStage === 'winner' && (
         <ReactionLayer
@@ -1411,5 +1417,49 @@ function ReactionLayer({ counts, resetKey }: { counts: Record<string, number>; r
         </div>
       )}
     </>
+  );
+}
+
+/* ==================== CHAT EN VIVO (estilo stream) ==================== */
+function ChatPanel({
+  comments,
+  participantMap,
+}: {
+  comments: SocialPost[];
+  participantMap: Map<string, Participant>;
+}) {
+  const recent = comments.slice(-14);
+  return (
+    <aside className="fixed right-4 top-20 bottom-52 w-80 z-20 hidden lg:flex flex-col glass rounded-3xl overflow-hidden border border-cyan-400/20">
+      <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between shrink-0">
+        <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-cyan-300">💬 Chat en vivo</span>
+        <span className="text-[11px] text-white/40">{comments.length}</span>
+      </div>
+      <div
+        className="flex-1 min-h-0 flex flex-col justify-end gap-2.5 px-3 py-3 overflow-hidden"
+        style={{ maskImage: 'linear-gradient(to bottom, transparent 0, black 14%)', WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, black 14%)' }}
+      >
+        {recent.length === 0 ? (
+          <p className="text-center text-sm text-white/45 px-4 py-6">
+            Escribe desde tu celular con “Comentar en el chat” y aparecerás aquí 👋
+          </p>
+        ) : (
+          recent.map((c) => {
+            const p = c.pid ? participantMap.get(c.pid) : undefined;
+            return (
+              <div key={c.id} className="flex items-start gap-2.5 animate-pop-in">
+                <Avatar name={c.name} avatarUrl={p?.avatarUrl} emoji={p?.emoji ?? '🐾'} color={p?.color ?? '#a855f7'} size="xs" />
+                <div className="min-w-0 leading-snug">
+                  <span className="text-sm font-bold mr-1.5" style={{ color: p?.color ?? '#67e8f9' }}>
+                    {c.name}
+                  </span>
+                  <span className="text-sm text-white/90 break-words">{c.text}</span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </aside>
   );
 }
