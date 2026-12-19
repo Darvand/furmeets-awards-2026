@@ -589,17 +589,6 @@ export const DEFAULT_CATEGORIES: Category[] = [
     winnerId: pid('Jack'),
   },
   {
-    id: 'rec-sin-chamba',
-    type: 'recognition',
-    title: 'No lo llaman ni pa extorsionarlo',
-    subtitle: 'Busca y busca y no encuentra trabajo',
-    emoji: '📉',
-    accentColor: '#94a3b8',
-    nominees: ['Sharki', 'Wander', 'Kriko', 'Pancake', 'Akitar'].map(pid),
-    winnerStatus: 'no_consensus',
-    judgeNote: 'El consejo no llegó a consenso — ¡se debate o vota en la sala!',
-  },
-  {
     id: 'rec-desarrollo',
     type: 'recognition',
     title: 'Mayor desarrollo de personaje',
@@ -1073,7 +1062,19 @@ function migrateConsejero(config: EventConfig): EventConfig {
   };
 }
 
+/** Quita categorías eliminadas del evento (y su slide) de configuraciones guardadas. */
+const REMOVED_IDS = ['rec-sin-chamba'];
+function migrateRemovals(config: EventConfig): EventConfig {
+  if (!config.categories.some((c) => REMOVED_IDS.includes(c.id))) return config;
+  return {
+    ...config,
+    categories: config.categories.filter((c) => !REMOVED_IDS.includes(c.id)),
+    slides: config.slides.filter((s) => !(s.kind === 'category' && s.categoryId && REMOVED_IDS.includes(s.categoryId))),
+  };
+}
+
 export function migrateConfig(config: EventConfig): EventConfig {
+  config = migrateRemovals(config);
   let c = migrateToLive(config, 'rec-artista', { subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨' });
   c = migrateToLive(c, 'rec-palabroso', {
     subtitle: 'El más grosero: suelta insultos y malas palabras a cada rato 🤬',
