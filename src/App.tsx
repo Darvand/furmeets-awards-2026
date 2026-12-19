@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { EventConfig, LiveState, SyncSnapshot } from './types';
+import {
+  AwardsSyncClient,
+  buildJoinUrl,
+  getFirebaseUrlFromUrl,
+  getRoomCodeFromUrl,
+  loadLocalSnapshot,
+  type StoredProfile,
+  type SyncTransport,
+} from './lib/sync';
+import { TVStage } from './components/TVStage';
+import { VoteView } from './components/VoteView';
+import { HostPanel } from './components/HostPanel';
+
+type AppMode = 'tv' | 'vote' | 'host';
+
+function getInitialMode(): AppMode {
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get('mode');
+  if (mode === 'vote' || mode === 'host' || mode === 'tv') return mode;
+  // Auto-open vote mode if launched inside Telegram Mini App without explicit mode
+  if (window.Telegram?.WebApp?.initDataUnsafe?.user) return 'vote';
+  return 'tv';
+}
+
+export function App() {
+  const [mode, setMode] = useState<AppMode>(getInitialMode);
+  const [roomCode] = useState(() => getRoomCodeFromUrl() || 'FUR26');
+  const [initialFb] = useState(() => getFirebaseUrlFromUrl() || '');
+
+  const [snapshot, setSnapshot] = useState<SyncSnapshot>(() => {
+    const snap = loadLocalSnapshot(roomCode);
+    if (initialFb) {
+      snap.config.firebaseDatabaseUrl = initialFb;
+    }
+    return snap;
+  });
+  const [transport, setTransport] = useState<SyncTransport>(
+    initialFb || snapshot.config.firebaseDatabaseUrl ? 'firebase' : 'local'
+  );
+
+  const clientRef = useRef<AwardsSyncClient | null>(null);
+
+  useEffect(() => {
+    const client = new AwardsSyncClient(
+      roomCode,
+      initialFb || snapshot.config.firebaseDatabaseUrl || '',
+      (nextSnap, nextTransport) => {
+        setSnapshot(nextSnap);
+        setTransport(nextTransport);
+      }
+    );
+    clientRef.current = client;
+    client.start();
+    return () => {
+      client.stop();
+      clientRef.current = null;
+    };
+    // Intentionally initialize once per roomCode
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomCode]);
+
+  const switchMode = useCallback(
+    (nextMode: AppMode) => {
+      setMode(nextMode);
+      const url = new URL(window.location.href);
+      url.searchParams.set('mode', nextMode);
+      url.searchParams.set('room', roomCode);
+      window.history.replaceState({}, '', url.toString());
+    },
+    [roomCode]
+  );
+
+  const handleUpdateLive = useCallback((patch: Partial<LiveState>) => {
+    setSnapshot((prev) => {
+      const nextLive: LiveState = { ...prev.live, ...patch };
+      clientRef.current?.pushLive(nextLive);
+      return { ...prev, live: nextLive, updatedAt: Date.now() };
+    });
+  }, []);
+
+  const handleUpdateConfig = useCallback((nextConfig: EventConfig) => {
+    setSnapshot((prev) => {
+      const prevFb = prev.config.firebaseDatabaseUrl;
+      const nextFb = nextConfig.firebaseDatabaseUrl;
+      if (nextFb !== prevFb) {
+        clientRef.current?.updateFirebaseUrl(nextFb);
+      }
+      clientRef.current?.pushConfig(nextConfig);
+      return { ...prev, config: nextConfig, updatedAt: Date.now() };
+    });
+  }, []);
+
+  const handleCastVote = useCallback((categoryId: string, voterToken: string, candidateId: string) => {
+    clientRef.current?.castVote(categoryId, voterToken, candidateId);
+  }, []);
+
+  const handleClearCategoryVotes = useCallback((categoryId: string) => {
+    clientRef.current?.clearCategoryVotes(categoryId);
+  }, []);
+
+  const handleSendPresence = useCallback((token: string, profile: StoredProfile) => {
+    clientRef.current?.sendPresence({
+      token,
+      participantId: profile.participantId,
+      name: profile.name,
+      telegram: profile.telegram,
+      lastSeen: Date.now(),
+    });
+  }, []);
+
+  const handleResetAll = useCallback((config: EventConfig, live: LiveState) => {
+    clientRef.current?.resetAll(config, live);
+  }, []);
+
+  const joinUrl = useMemo(
+    () => buildJoinUrl(roomCode, 'vote', snapshot.config.firebaseDatabaseUrl),
+    [roomCode, snapshot.config.firebaseDatabaseUrl]
+  );
+  const hostUrl = useMemo(
+    () => buildJoinUrl(roomCode, 'host', snapshot.config.firebaseDatabaseUrl),
+    [roomCode, snapshot.config.firebaseDatabaseUrl]
+  );
+
+  if (mode === 'vote') {
+    return (
+      <VoteView
+        config={snapshot.config}
+        live={snapshot.live}
+        votes={snapshot.votes}
+        presence={snapshot.presence}
+        onCastVote={handleCastVote}
+        onSendPresence={handleSendPresence}
+        onSwitchMode={(m) => switchMode(m)}
+      />
+    );
+  }
+
+  if (mode === 'host') {
+    return (
+      <HostPanel
+        config={snapshot.config}
+        live={snapshot.live}
+        votes={snapshot.votes}
+        presence={snapshot.presence}
+        transport={transport}
+        onUpdateLive={handleUpdateLive}
+        onUpdateConfig={handleUpdateConfig}
+        onClearCategoryVotes={handleClearCategoryVotes}
+        onResetAll={handleResetAll}
+        onSwitchMode={(m) => switchMode(m)}
+      />
+    );
+  }
+
+  return (
+    <TVStage
+      config={snapshot.config}
+      live={snapshot.live}
+      votes={snapshot.votes}
+      presence={snapshot.presence}
+      joinUrl={joinUrl}
+      hostUrl={hostUrl}
+      transport={transport}
+      onOpenHost={() => switchMode('host')}
+      onOpenVote={() => switchMode('vote')}
+      onLocalLiveChange={handleUpdateLive}
+    />
+  );
+}
+
+export default App;

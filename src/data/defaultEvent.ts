@@ -1,0 +1,894 @@
+import type { Category, EventConfig, Judge, LiveState, Participant, Slide } from '../types';
+
+const PALETTE = [
+  '#7c3aed', '#06b6d4', '#f59e0b', '#ec4899', '#22c55e',
+  '#f97316', '#38bdf8', '#e879f9', '#ef4444', '#14b8a6',
+  '#eab308', '#a855f7', '#fb7185', '#60a5fa', '#4ade80',
+];
+
+const EMOJIS = [
+  '🐺', '🦊', '🐱', '🐉', '🐻', '🐰', '🐾', '🐯', '🦦', '🐶',
+  '🦇', '🦁', '🐼', '🦝', '🦌', '🦄', '🐦', '🦈', '🐆', '🦔',
+];
+
+function slug(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+const KNOWN_HANDLES: Record<string, { telegram?: string; emoji?: string; display?: string; species?: string }> = {
+  zelev: { telegram: '@Zelev07', emoji: '🦊', display: 'Zelev 🦊🐰' },
+  donato: { telegram: '@Donatodiuwu', emoji: '🐾', display: 'Donato' },
+  furhex: { telegram: '@FURHEX', emoji: '🐺', display: 'Furhex' },
+  wolfrik: { telegram: '@LeaBnHp', emoji: '🐺', display: 'Wolfrik' },
+  darvand: { telegram: '@DarvandFrovonwill', emoji: '🐉', display: 'Darvand Frovonwill' },
+  neilot: { emoji: '🧠', display: 'Neilot' },
+  moxx: { emoji: '🌙', display: 'Moxx ☾' },
+  polillona: { emoji: '🦋', display: 'Polillona' },
+  mango: { emoji: '🥭', display: 'Mango 🍃' },
+  suitsvp: { emoji: '🎵', display: 'SuitSVP 💚' },
+  zephyr: { emoji: '✨', display: 'Zephyr ✨' },
+};
+
+const ALL_NAMES: string[] = [
+  // Judges & key figures
+  'Zelev', 'Donato', 'Furhex', 'Wolfrik', 'Darvand', 'Neilot',
+  // Objective & stats
+  'Moxx', 'Akitaar', 'Hyp3', 'Polillona', 'Shortie', 'Kidaracash',
+  'Santi', 'Chester', 'Puff', 'Bill', 'Taro', 'Toxic Silver',
+  'Jack', 'Gizmo', 'Mailo', 'Orion', 'Dayemondt', 'Farrosky',
+  'Mango', 'Shippering', 'Jay Carpenter', 'SuitSVP', 'Rusher',
+  'Frodo', 'Zephyr', 'Eden', 'Wandy', 'Joseph', 'Syzygye3n',
+  'Hazel', 'Noa',
+  // Recognition nominees
+  'Somex', 'Liam', 'Farro', 'Hielo', 'Lian', 'Safe', 'Ribatos',
+  'Nick', 'Ryder', 'Cronos', 'Conex', 'Vlue', 'Diw', 'Noah',
+  'Silver', 'Stardust', 'Sharki', 'Stiven', 'Jay', 'Hurace',
+  'Nikko', 'Baretico', 'Luk', 'Ren', 'Kriko', 'Vander', 'Slum',
+  'Minelex', 'Wander', 'Luto', 'Demi', 'Evan', 'Anhu',
+  'Illuminati', 'Strik', 'Devon', 'Pancake', 'Vanistella',
+  'Meowly', 'Anfur', 'Bareto', 'Jardany', 'Kida',
+];
+
+export const DEFAULT_PARTICIPANTS: Participant[] = ALL_NAMES.map((rawName, idx) => {
+  const id = slug(rawName);
+  const known = KNOWN_HANDLES[id];
+  return {
+    id,
+    name: known?.display ?? rawName,
+    telegram: known?.telegram,
+    species: known?.species,
+    emoji: known?.emoji ?? EMOJIS[idx % EMOJIS.length],
+    color: PALETTE[idx % PALETTE.length],
+  };
+});
+
+export const DEFAULT_JUDGES: Judge[] = [
+  {
+    id: 'j1',
+    name: 'Zelev',
+    telegram: '@Zelev07',
+    role: 'Consejo de Jurados',
+    emoji: '🦊',
+    color: '#f97316',
+  },
+  {
+    id: 'j2',
+    name: 'Donato',
+    telegram: '@Donatodiuwu',
+    role: 'Consejo de Jurados',
+    emoji: '🐾',
+    color: '#06b6d4',
+  },
+  {
+    id: 'j3',
+    name: 'Furhex',
+    telegram: '@FURHEX',
+    role: 'Consejo de Jurados',
+    emoji: '🐺',
+    color: '#a855f7',
+  },
+  {
+    id: 'j4',
+    name: 'Wolfrik',
+    telegram: '@LeaBnHp',
+    role: 'Consejo de Jurados',
+    emoji: '🐺',
+    color: '#3b82f6',
+  },
+  {
+    id: 'j5',
+    name: 'Darvand',
+    telegram: '@DarvandFrovonwill',
+    role: 'Consejo de Jurados',
+    emoji: '🐉',
+    color: '#fbbf24',
+  },
+];
+
+// Normalize alias slugs to canonical participant IDs
+function pid(name: string): string {
+  const s = slug(name);
+  if (s === 'diew') return 'diw';
+  if (s === 'stive') return 'stiven';
+  if (s === 'sharky') return 'sharki';
+  if (s === 'akitar') return 'akitaar';
+  if (s === 'darvand-frovonwill') return 'darvand';
+  if (s === 'joseph-jenkins') return 'joseph';
+  if (s === 'chester-uwu') return 'chester';
+  return s;
+}
+
+export const DEFAULT_CATEGORIES: Category[] = [
+  // ==================== 17 CATEGORÍAS OBJETIVAS (Imagen: "Los premios del grupo") ====================
+  {
+    id: 'obj-noctambulo',
+    type: 'objective',
+    title: 'Noctámbulo',
+    subtitle: '% de sus mensajes enviados entre medianoche y las 5 a. m.',
+    emoji: '🌙',
+    accentColor: '#a855f7',
+    statUnit: '%',
+    entries: [
+      { participantId: pid('Moxx'), value: 37 },
+      { participantId: pid('Akitaar'), value: 32 },
+      { participantId: pid('Hyp3'), value: 31 },
+    ],
+  },
+  {
+    id: 'obj-madrugador',
+    type: 'objective',
+    title: 'Madrugador',
+    subtitle: '% de sus mensajes enviados antes de las 9 a. m.',
+    emoji: '🌅',
+    accentColor: '#34d399',
+    statUnit: '%',
+    entries: [
+      { participantId: pid('Polillona'), value: 30 },
+      { participantId: pid('Zelev'), value: 27 },
+      { participantId: pid('Shortie'), value: 24 },
+    ],
+  },
+  {
+    id: 'obj-mas-reaccionado',
+    type: 'objective',
+    title: 'El Más Reaccionado',
+    subtitle: 'Reacciones por cada mensaje que envía',
+    emoji: '🔥',
+    accentColor: '#4ade80',
+    statUnit: 'reacciones/msg',
+    highlightNote: 'Destacado: Foto "Bruh" · 28 abr 2026 · 10:48 · 11 reacciones',
+    entries: [
+      { participantId: pid('Kidaracash'), value: 0.3 },
+      { participantId: pid('Santi'), value: 0.3 },
+      { participantId: pid('Chester'), value: 0.3 },
+    ],
+  },
+  {
+    id: 'obj-mas-respondido',
+    type: 'objective',
+    title: 'El Más Respondido',
+    subtitle: '% de sus mensajes que reciben al menos una respuesta',
+    emoji: '💬',
+    accentColor: '#f97316',
+    statUnit: '%',
+    highlightNote: 'Destacado: Encuesta "Oe híbridos. Me gustaría que tuvieramos un servidor de algún juego..." · 1 ago 2026 · 12 respuestas',
+    entries: [
+      { participantId: pid('Darvand'), value: 78 },
+      { participantId: pid('Donato'), value: 72 },
+      { participantId: pid('Chester'), value: 70 },
+    ],
+  },
+  {
+    id: 'obj-mas-mencionado',
+    type: 'objective',
+    title: 'El Más Mencionado',
+    subtitle: 'Veces que alguien lo nombró en un mensaje',
+    emoji: '📢',
+    accentColor: '#60a5fa',
+    statUnit: 'menciones',
+    entries: [
+      { participantId: pid('Puff'), value: 169 },
+      { participantId: pid('Bill'), value: 138 },
+      { participantId: pid('Taro'), value: 113 },
+    ],
+  },
+  {
+    id: 'obj-conector',
+    type: 'objective',
+    title: 'El Conector',
+    subtitle: 'Personas distintas con las que habló (respuestas, menciones o reacciones)',
+    emoji: '🕸️',
+    accentColor: '#38bdf8',
+    statUnit: 'personas',
+    entries: [
+      { participantId: pid('Wolfrik'), value: 144 },
+      { participantId: pid('Toxic Silver'), value: 138 },
+      { participantId: pid('Jack'), value: 136 },
+    ],
+  },
+  {
+    id: 'obj-rompehielos',
+    type: 'objective',
+    title: 'Rompehielos',
+    subtitle: 'Conversaciones iniciadas tras 3 horas de silencio',
+    emoji: '🧊',
+    accentColor: '#22d3ee',
+    statUnit: 'veces',
+    entries: [
+      { participantId: pid('Kidaracash'), value: 20 },
+      { participantId: pid('Gizmo'), value: 14 },
+      { participantId: pid('Shortie'), value: 10 },
+    ],
+  },
+  {
+    id: 'obj-relampago',
+    type: 'objective',
+    title: 'Respuesta Relámpago',
+    subtitle: 'Tiempo que tarda en contestar (mediana — ¡menor es más rápido!)',
+    emoji: '⚡',
+    accentColor: '#fbbf24',
+    statUnit: 's',
+    lowerIsBetter: true,
+    entries: [
+      { participantId: pid('Mailo'), value: 2 },
+      { participantId: pid('Orion'), value: 17 },
+      { participantId: pid('Dayemondt'), value: 18 },
+    ],
+  },
+  {
+    id: 'obj-stickers',
+    type: 'objective',
+    title: 'Rey de los Stickers',
+    subtitle: 'Total de stickers enviados durante 2026',
+    emoji: '🎭',
+    accentColor: '#fb923c',
+    statUnit: 'stickers',
+    entries: [
+      { participantId: pid('Jack'), value: 8961 },
+      { participantId: pid('Farrosky'), value: 8108 },
+      { participantId: pid('Shortie'), value: 6652 },
+    ],
+  },
+  {
+    id: 'obj-emojis',
+    type: 'objective',
+    title: 'Rey de los Emojis',
+    subtitle: 'Emojis escritos dentro de sus mensajes',
+    emoji: '😎',
+    accentColor: '#60a5fa',
+    statUnit: 'emojis',
+    entries: [
+      { participantId: pid('Mango'), value: 1677 },
+      { participantId: pid('Shippering'), value: 1530 },
+      { participantId: pid('Jay Carpenter'), value: 1360 },
+    ],
+  },
+  {
+    id: 'obj-podcastero',
+    type: 'objective',
+    title: 'Podcastero',
+    subtitle: 'Minutos de notas de voz enviadas (en 200 audios)',
+    emoji: '🎙️',
+    accentColor: '#fbbf24',
+    statUnit: 'min',
+    entries: [
+      { participantId: pid('SuitSVP'), value: 352 },
+      { participantId: pid('Rusher'), value: 297 },
+      { participantId: pid('Gizmo'), value: 266 },
+    ],
+  },
+  {
+    id: 'obj-pregunton',
+    type: 'objective',
+    title: 'El Preguntón',
+    subtitle: '% de sus mensajes que son preguntas',
+    emoji: '❓',
+    accentColor: '#4ade80',
+    statUnit: '%',
+    entries: [
+      { participantId: pid('Frodo'), value: 27 },
+      { participantId: pid('SuitSVP'), value: 20 },
+      { participantId: pid('Zephyr'), value: 17 },
+    ],
+  },
+  {
+    id: 'obj-siempre-presente',
+    type: 'objective',
+    title: 'Siempre Presente',
+    subtitle: 'Días con al menos un mensaje (de 353 que tiene el archivo)',
+    emoji: '📅',
+    accentColor: '#22c55e',
+    statUnit: 'días',
+    highlightNote: 'Racha más larga: 304 días seguidos',
+    entries: [
+      { participantId: pid('Kidaracash'), value: 352 },
+      { participantId: pid('Eden'), value: 352 },
+      { participantId: pid('Santi'), value: 351 },
+    ],
+  },
+  {
+    id: 'obj-mensaje-largo',
+    type: 'objective',
+    title: 'Mensaje Más Largo',
+    subtitle: 'Caracteres en un solo mensaje',
+    emoji: '📜',
+    accentColor: '#f97316',
+    statUnit: 'caracteres',
+    highlightNote: 'Enviado el 20 feb 2026 · 16:25',
+    entries: [
+      { participantId: pid('Wandy'), value: 4096 },
+      { participantId: pid('Wolfrik'), value: 3455 },
+      { participantId: pid('Joseph'), value: 3202 },
+    ],
+  },
+  {
+    id: 'obj-corrector',
+    type: 'objective',
+    title: 'El Corrector',
+    subtitle: 'Mensajes editados después de enviarlos',
+    emoji: '✏️',
+    accentColor: '#38bdf8',
+    statUnit: 'edits',
+    entries: [
+      { participantId: pid('Wolfrik'), value: 3606 },
+      { participantId: pid('Kidaracash'), value: 3289 },
+      { participantId: pid('Toxic Silver'), value: 3035 },
+    ],
+  },
+  {
+    id: 'obj-escritor',
+    type: 'objective',
+    title: 'El Escritor',
+    subtitle: 'Palabras por mensaje — el más extenso',
+    emoji: '📖',
+    accentColor: '#4ade80',
+    statUnit: 'palabras/msg',
+    entries: [
+      { participantId: pid('Kidaracash'), value: 9.8 },
+      { participantId: pid('Syzygye3n'), value: 8.1 },
+      { participantId: pid('Puff'), value: 7.7 },
+    ],
+  },
+  {
+    id: 'obj-directo',
+    type: 'objective',
+    title: 'Directo al Grano',
+    subtitle: 'Palabras por mensaje — el más breve (¡menor gana!)',
+    emoji: '🎯',
+    accentColor: '#22d3ee',
+    statUnit: 'palabras/msg',
+    lowerIsBetter: true,
+    entries: [
+      { participantId: pid('Hazel'), value: 3.5 },
+      { participantId: pid('SuitSVP'), value: 3.5 },
+      { participantId: pid('Noa'), value: 3.6 },
+    ],
+  },
+
+  // ==================== 30 CATEGORÍAS DE RECONOCIMIENTO ====================
+  {
+    id: 'rec-exhibicionista',
+    type: 'recognition',
+    title: 'Furro más exhibicionista',
+    subtitle: 'Elegido por el consejo de 5 jurados',
+    emoji: '📸',
+    accentColor: '#fbbf24',
+    nominees: ['Somex', 'Darvand', 'Furhex', 'Liam'].map(pid),
+    winnerId: pid('Somex'),
+  },
+  {
+    id: 'rec-fursona-simple',
+    type: 'recognition',
+    title: 'Fursona más simple',
+    subtitle: 'Minimalismo en su máxima expresión',
+    emoji: '✨',
+    accentColor: '#f59e0b',
+    nominees: ['Somex', 'Farro', 'Wolfrik', 'Hielo', 'Orion', 'Lian'].map(pid),
+    winnerId: pid('Somex'),
+  },
+  {
+    id: 'rec-fantasma',
+    type: 'recognition',
+    title: 'El furro más fantasma',
+    subtitle: 'Se aparece solo cuando hay eclipse lunar',
+    emoji: '👻',
+    accentColor: '#94a3b8',
+    nominees: ['Neilot', 'Safe', 'Ribatos', 'Dayemondt', 'Nick', 'Ryder', 'Cronos', 'Conex', 'Vlue'].map(pid),
+    winnerId: pid('Safe'),
+  },
+  {
+    id: 'rec-artista',
+    type: 'recognition',
+    title: 'Artista del año',
+    subtitle: '¡Empate! Furhex desempata en vivo',
+    emoji: '🎨',
+    accentColor: '#ec4899',
+    nominees: ['Diw', 'Jack', 'Noah', 'Silver', 'Stardust'].map(pid),
+    winnerStatus: 'tiebreaker',
+    judgeNote: 'Furhex tiene el voto decisivo en vivo para desempatar.',
+  },
+  {
+    id: 'rec-farandulero',
+    type: 'recognition',
+    title: 'El más farandulero',
+    subtitle: 'Siempre en el foco y con el chisme listo',
+    emoji: '🌟',
+    accentColor: '#fbbf24',
+    nominees: ['Sharki', 'Liam', 'Stiven'].map(pid),
+    winnerId: pid('Liam'),
+    winnerStatus: 'unanimous',
+  },
+  {
+    id: 'rec-rogado',
+    type: 'recognition',
+    title: 'Furro más rogado',
+    subtitle: 'Hay que hacer fila para que aparezca',
+    emoji: '🙏',
+    accentColor: '#f59e0b',
+    nominees: ['Jack', 'Moxx', 'Jay'].map(pid),
+    winnerId: pid('Jack'),
+    winnerStatus: 'unanimous',
+  },
+  {
+    id: 'rec-alcoholico',
+    type: 'recognition',
+    title: 'El furro más alcohólico',
+    subtitle: 'Hidratación de calidad dudosa en cada meet',
+    emoji: '🍻',
+    accentColor: '#eab308',
+    nominees: ['Hurace', 'Lian', 'Furhex', 'Nikko', 'Baretico'].map(pid),
+    winnerId: pid('Hurace'),
+    winnerStatus: 'unanimous',
+  },
+  {
+    id: 'rec-canibal',
+    type: 'recognition',
+    title: 'Caníbal del grupo',
+    subtitle: 'Elegido por el consejo de 5 jurados',
+    emoji: '🦷',
+    accentColor: '#ef4444',
+    nominees: ['Silver', 'Liam', 'Somex', 'Stive'].map(pid),
+    winnerId: pid('Liam'),
+  },
+  {
+    id: 'rec-invitado-honor',
+    type: 'recognition',
+    title: 'Invitado de honor',
+    subtitle: 'Siempre bienvenido a la manada',
+    emoji: '🎖️',
+    accentColor: '#fbbf24',
+    nominees: ['Luk', 'Ren', 'Gizmo'].map(pid),
+    winnerId: pid('Luk'),
+  },
+  {
+    id: 'rec-needy',
+    type: 'recognition',
+    title: 'El más needy',
+    subtitle: 'Requiere atención 24/7 con urgencia',
+    emoji: '🥺',
+    accentColor: '#f472b6',
+    nominees: ['Hazel', 'Farro', 'Kriko', 'Frodo', 'Taro'].map(pid),
+    winnerId: pid('Taro'),
+  },
+  {
+    id: 'rec-servicial',
+    type: 'recognition',
+    title: 'El más servicial',
+    subtitle: 'Siempre dispuesto a dar una pata',
+    emoji: '🤝',
+    accentColor: '#34d399',
+    nominees: ['Vander', 'Kriko', 'Slum', 'Santi', 'Furhex'].map(pid),
+    winnerId: pid('Slum'),
+  },
+  {
+    id: 'rec-quien-adopta',
+    type: 'recognition',
+    title: '¿Quién me adopta?',
+    subtitle: 'Elegido por el consejo de 5 jurados',
+    emoji: '🏠',
+    accentColor: '#fbbf24',
+    nominees: ['Somex', 'Liam', 'Sharki', 'Minelex', 'Wander'].map(pid),
+    winnerId: pid('Somex'),
+  },
+  {
+    id: 'rec-niero',
+    type: 'recognition',
+    title: 'Ñero del año',
+    subtitle: 'Cultura de barrio con honores',
+    emoji: '🧢',
+    accentColor: '#f97316',
+    nominees: ['Orion', 'Furhex', 'Somex', 'Luto', 'Demi'].map(pid),
+    winnerId: pid('Furhex'),
+  },
+  {
+    id: 'rec-ansiedad',
+    type: 'recognition',
+    title: 'Exceso en ansiedad',
+    subtitle: 'Pensando 30 escenarios posibles por segundo',
+    emoji: '😰',
+    accentColor: '#a855f7',
+    nominees: ['Vander', 'Wander', 'Evan'].map(pid),
+    winnerId: pid('Wander'),
+  },
+  {
+    id: 'rec-sijin',
+    type: 'recognition',
+    title: 'Buscado por la SIJIN',
+    subtitle: 'El consejo recomienda no hacer preguntas',
+    emoji: '🚨',
+    accentColor: '#ef4444',
+    nominees: ['Anhu', 'Illuminati', 'Strik', 'Bill', 'Joseph', 'Devon'].map(pid),
+    winnerId: pid('Joseph'),
+  },
+  {
+    id: 'rec-pala',
+    type: 'recognition',
+    title: 'Agarra la pala',
+    subtitle: 'Demasiado tiempo libre certificado',
+    emoji: '⛏️',
+    accentColor: '#f59e0b',
+    nominees: ['Shortie', 'Somex', 'Sharky'].map(pid),
+    winnerId: pid('Somex'),
+  },
+  {
+    id: 'rec-capitalismo',
+    type: 'recognition',
+    title: 'Esclavo del capitalismo',
+    subtitle: 'Le vende su alma al turno extra',
+    emoji: '💼',
+    accentColor: '#38bdf8',
+    nominees: ['Chester', 'Moxx', 'Neilot', 'Nikko', 'Jack'].map(pid),
+    winnerId: pid('Jack'),
+  },
+  {
+    id: 'rec-sin-chamba',
+    type: 'recognition',
+    title: 'No lo llaman ni pa extorsionarlo',
+    subtitle: 'Busca y busca y no encuentra trabajo',
+    emoji: '📉',
+    accentColor: '#94a3b8',
+    nominees: ['Sharki', 'Wander', 'Kriko', 'Pancake', 'Akitar'].map(pid),
+    winnerStatus: 'no_consensus',
+    judgeNote: 'El consejo no llegó a consenso — ¡se debate o vota en la sala!',
+  },
+  {
+    id: 'rec-desarrollo',
+    type: 'recognition',
+    title: 'Mayor desarrollo de personaje',
+    subtitle: 'El mejor arco de 2026',
+    emoji: '🦋',
+    accentColor: '#22d3ee',
+    nominees: ['Diew', 'Silver', 'Liam', 'Vanistella'].map(pid),
+    winnerId: pid('Diw'),
+  },
+  {
+    id: 'rec-elevado',
+    type: 'recognition',
+    title: 'El más elevado',
+    subtitle: 'Volando muy alto en otro plano astral',
+    emoji: '🚀',
+    accentColor: '#c084fc',
+    nominees: ['Zephyr', 'Farro', 'Mango'].map(pid),
+    winnerId: pid('Farro'),
+  },
+  {
+    id: 'rec-no-dura',
+    type: 'recognition',
+    title: 'No dura en meets',
+    subtitle: 'Leche tibia y a mimir',
+    emoji: '😴',
+    accentColor: '#818cf8',
+    nominees: ['Farro', 'Joseph', 'Santi', 'Shortie', 'Kriko'].map(pid),
+    winnerId: pid('Farro'),
+  },
+  {
+    id: 'rec-come-mucho',
+    type: 'recognition',
+    title: 'Come mucho (y no hablamos de comida)',
+    subtitle: 'Sin comentarios adicionales de la mesa',
+    emoji: '🍽️',
+    accentColor: '#fb7185',
+    nominees: ['Joseph', 'Meowly', 'Anfur', 'Bareto', 'Furhex', 'Wander', 'Moxx'].map(pid),
+    winnerId: pid('Meowly'),
+  },
+  {
+    id: 'rec-muro',
+    type: 'recognition',
+    title: 'Muro implacable',
+    subtitle: 'Pida un deseo si te responde',
+    emoji: '🧱',
+    accentColor: '#94a3b8',
+    nominees: ['Darvand', 'Anfur', 'Chester'].map(pid),
+    winnerId: pid('Darvand'),
+  },
+  {
+    id: 'rec-fetiches',
+    type: 'recognition',
+    title: 'Más fetiches que dedos',
+    subtitle: 'Sí a todo',
+    emoji: '🫣',
+    accentColor: '#e879f9',
+    nominees: ['Joseph', 'Chester', 'Shortie', 'Diew', 'Moxx', 'Luto'].map(pid),
+    winnerId: pid('Luto'),
+  },
+  {
+    id: 'rec-mas-flaco',
+    type: 'recognition',
+    title: 'Más flaco del grupo',
+    subtitle: 'Se esconde detrás de un palo de escoba',
+    emoji: '🦴',
+    accentColor: '#38bdf8',
+    nominees: ['Jack', 'Meowly', 'Wander'].map(pid),
+    winnerId: pid('Meowly'),
+  },
+  {
+    id: 'rec-hiperactivo',
+    type: 'recognition',
+    title: 'El más hiperactivo',
+    subtitle: 'Energía infinita sin botón de pausa',
+    emoji: '⚡',
+    accentColor: '#facc15',
+    nominees: ['Somex', 'Wander', 'Liam'].map(pid),
+    winnerId: pid('Wander'),
+  },
+  {
+    id: 'rec-hetero',
+    type: 'recognition',
+    title: 'Hetero menos hetero',
+    subtitle: 'Elegido por el consejo de 5 jurados',
+    emoji: '🌈',
+    accentColor: '#f472b6',
+    nominees: ['Somex', 'Jardany'].map(pid),
+    winnerId: pid('Jardany'),
+  },
+  {
+    id: 'rec-backup',
+    type: 'recognition',
+    title: 'Furro backup',
+    subtitle: 'Siempre tiene un plan B guardado',
+    emoji: '💾',
+    accentColor: '#34d399',
+    nominees: ['Donato', 'Luto'].map(pid),
+    winnerId: pid('Donato'),
+  },
+  {
+    id: 'rec-antibackup',
+    type: 'recognition',
+    title: 'Furro antibackup',
+    subtitle: 'Viviendo al límite sin red de seguridad',
+    emoji: '💣',
+    accentColor: '#ef4444',
+    nominees: ['Orion', 'Chester'].map(pid),
+    winnerId: pid('Orion'),
+  },
+  {
+    id: 'rec-palabroso',
+    type: 'recognition',
+    title: 'El más palabroso',
+    subtitle: 'Habla hasta por los codos',
+    emoji: '🗣️',
+    accentColor: '#fbbf24',
+    nominees: ['Farro', 'Chester', 'Wander', 'Kida', 'Demi', 'Luto', 'Gizmo', 'Taro', 'Jay'].map(pid),
+    winnerStatus: 'pending',
+    judgeNote: 'Ganador por definir en vivo.',
+  },
+
+  // ==================== 8 VOTACIONES EN VIVO + 1 ESPECIAL ====================
+  {
+    id: 'vote-popufur',
+    type: 'live_vote',
+    title: 'El mejor popufur',
+    subtitle: 'Votación en vivo y anónima — ¡escanea el QR!',
+    emoji: '✨',
+    accentColor: '#a855f7',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-sorpresa',
+    type: 'live_vote',
+    title: 'Furro sorpresa del año',
+    subtitle: 'Votación en vivo y anónima',
+    emoji: '🎁',
+    accentColor: '#22d3ee',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-furhead',
+    type: 'live_vote',
+    title: 'La mejor furhead',
+    subtitle: 'Votación en vivo y anónima',
+    emoji: '🦊',
+    accentColor: '#f59e0b',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-organizador',
+    type: 'live_vote',
+    title: 'Organizador',
+    subtitle: 'Votación en vivo y anónima',
+    emoji: '📋',
+    accentColor: '#34d399',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-sexy',
+    type: 'live_vote',
+    title: 'El más sexy',
+    subtitle: 'Votación en vivo y anónima',
+    emoji: '😏',
+    accentColor: '#fb7185',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-dramas',
+    type: 'live_vote',
+    title: 'El dramas',
+    subtitle: 'Votación en vivo y anónima',
+    emoji: '🎭',
+    accentColor: '#e879f9',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-horny',
+    type: 'live_vote',
+    title: 'El más horny',
+    subtitle: 'Votación en vivo y anónima',
+    emoji: '🔥',
+    accentColor: '#ef4444',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-diseno-fursona',
+    type: 'live_vote',
+    title: 'El mejor diseño de fursona',
+    subtitle: 'Votación en vivo y anónima',
+    emoji: '🖌️',
+    accentColor: '#38bdf8',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-furro-del-anio',
+    type: 'live_vote',
+    title: 'Furro del Año 2026',
+    subtitle: '¡CATEGORÍA ESPECIAL! El premio máximo elegido por toda la comunidad',
+    emoji: '👑',
+    accentColor: '#fbbf24',
+    candidates: [],
+    voteDurationSec: 60,
+    isSpecial: true,
+    dynamicNote: '¡Gran final! Pon tensión, redoble y celebra con fanfarria + confeti.',
+  },
+];
+
+export function buildSlidesFromCategories(categories: Category[]): Slide[] {
+  const slides: Slide[] = [
+    {
+      id: 'slide-welcome',
+      kind: 'welcome',
+      title: 'FURROS AWARDS 2026',
+      subtitle: 'Gala de Cierre de Año • ¡Escanea el QR para participar!',
+      emoji: '🏆',
+    },
+  ];
+
+  const objectives = categories.filter((c) => c.type === 'objective');
+  const recognitions = categories.filter((c) => c.type === 'recognition');
+  const liveVotes = categories.filter((c) => c.type === 'live_vote');
+
+  if (objectives.length > 0) {
+    // Dedicated tribute slide to Neilot before Objective awards!
+    slides.push({
+      id: 'slide-tribute-neilot',
+      kind: 'tribute',
+      title: 'Mención Especial',
+      honoreeName: 'Neilot',
+      subtitle:
+        'Por tomarse el tiempo de analizar el historial del grupo y sacar todos los números reales de las categorías objetivas 2026.',
+      emoji: '🧠📊',
+    });
+    slides.push({
+      id: 'slide-sec-obj',
+      kind: 'section',
+      sectionType: 'objective',
+      title: 'Los Premios del Grupo',
+      subtitle: '17 categorías objetivas con datos reales de todo el 2026',
+      emoji: '📊',
+    });
+    objectives.forEach((c) =>
+      slides.push({ id: `slide-${c.id}`, kind: 'category', categoryId: c.id })
+    );
+  }
+
+  if (recognitions.length > 0) {
+    slides.push({
+      id: 'slide-judges',
+      kind: 'judges',
+      title: 'El Consejo de Jurados',
+      subtitle: '5 furros se reunieron para deliberar nominados y ganadores',
+      emoji: '⚖️',
+    });
+    slides.push({
+      id: 'slide-sec-rec',
+      kind: 'section',
+      sectionType: 'recognition',
+      title: 'Categorías de Reconocimiento',
+      subtitle: '30 categorías elegidas por el consejo',
+      emoji: '🎖️',
+    });
+    recognitions.forEach((c) =>
+      slides.push({ id: `slide-${c.id}`, kind: 'category', categoryId: c.id })
+    );
+  }
+
+  if (liveVotes.length > 0) {
+    slides.push({
+      id: 'slide-sec-vote',
+      kind: 'section',
+      sectionType: 'live_vote',
+      title: 'Votación en Vivo',
+      subtitle: '¡Ahora ustedes tienen el poder! Votación 100% anónima',
+      emoji: '🗳️',
+    });
+    liveVotes.forEach((c) =>
+      slides.push({ id: `slide-${c.id}`, kind: 'category', categoryId: c.id })
+    );
+  }
+
+  slides.push({
+    id: 'slide-finale',
+    kind: 'finale',
+    title: '¡Feliz Cierre 2026!',
+    subtitle: 'Gracias por hacer de cada furmeet un recuerdo épico 🐾✨',
+    emoji: '🥂',
+  });
+
+  return slides;
+}
+
+export function createDefaultConfig(): EventConfig {
+  return {
+    eventTitle: 'Furros Awards 2026',
+    eventSubtitle: 'Gala de Cierre de Año',
+    year: 2026,
+    hostPin: '2026',
+    roomCode: 'FUR26',
+    firebaseDatabaseUrl: '',
+    telegramBotUrl: '',
+    participants: DEFAULT_PARTICIPANTS,
+    judges: DEFAULT_JUDGES,
+    categories: DEFAULT_CATEGORIES,
+    slides: buildSlidesFromCategories(DEFAULT_CATEGORIES),
+  };
+}
+
+export function createDefaultLiveState(): LiveState {
+  return {
+    currentSlideIndex: 0,
+    categoryStage: 'intro',
+    revealedNomineeCount: 0,
+    votingStatus: 'idle',
+    votingEndsAt: null,
+    votingRemainingMs: 45000,
+    votingTotalDurationMs: 45000,
+    qrVisible: true,
+    qrSize: 'md',
+    activeAudioCue: null,
+    audioTriggerId: 0,
+    muted: false,
+    musicVolume: 0.75,
+    ambientPlaying: false,
+  };
+}

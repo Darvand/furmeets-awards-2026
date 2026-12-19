@@ -1,0 +1,429 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  LogOut,
+  Shield,
+  Sparkles,
+  Tv,
+  Users,
+  Vote,
+} from 'lucide-react';
+import type { Category, EventConfig, LiveState, Participant, PresenceMap, VotesMap } from '../types';
+import {
+  clearMyProfile,
+  getActivePresenceCount,
+  getOrCreateVoterToken,
+  getTelegramUser,
+  loadMyProfile,
+  saveMyProfile,
+  tallyVotes,
+  type StoredProfile,
+} from '../lib/sync';
+import { fireMiniBurst } from '../lib/confetti';
+import { Avatar } from './Avatar';
+
+interface VoteViewProps {
+  config: EventConfig;
+  live: LiveState;
+  votes: VotesMap;
+  presence: PresenceMap;
+  onCastVote: (categoryId: string, voterToken: string, candidateId: string) => void;
+  onSendPresence: (token: string, profile: StoredProfile) => void;
+  onSwitchMode: (mode: 'tv' | 'host') => void;
+}
+
+export function VoteView({
+  config,
+  live,
+  votes,
+  presence,
+  onCastVote,
+  onSendPresence,
+  onSwitchMode,
+}: VoteViewProps) {
+  const voterToken = useMemo(() => getOrCreateVoterToken(), []);
+  const [profile, setProfile] = useState<StoredProfile | null>(() => loadMyProfile());
+  const [manualName, setManualName] = useState('');
+  const [manualTelegram, setManualTelegram] = useState('');
+  const [manualSpecies, setManualSpecies] = useState('');
+  const [nowMs, setNowMs] = useState(Date.now());
+  const [justVotedId, setJustVotedId] = useState<string | null>(null);
+
+  // Auto-detect Telegram Mini App user if available
+  useEffect(() => {
+    const tg = getTelegramUser();
+    if (tg && !profile) {
+      const matched = config.participants.find(
+        (p) => tg.username && p.telegram?.replace('@', '').toLowerCase() === tg.username.toLowerCase()
+      );
+      const next: StoredProfile = {
+        participantId: matched?.id,
+        name: matched?.name ?? [tg.first_name, tg.last_name].filter(Boolean).join(' '),
+        telegram: tg.username ? `@${tg.username}` : matched?.telegram,
+        species: matched?.species,
+        photoUrl: tg.photo_url ?? matched?.avatarUrl,
+        source: 'telegram',
+      };
+      saveMyProfile(next);
+      setProfile(next);
+    }
+  }, [config.participants, profile]);
+
+  // Send presence heartbeat
+  useEffect(() => {
+    if (!profile) return;
+    onSendPresence(voterToken, profile);
+    const id = window.setInterval(() => {
+      onSendPresence(voterToken, profile);
+    }, 15000);
+    return () => clearInterval(id);
+  }, [profile, voterToken, onSendPresence]);
+
+  // Live countdown ticker
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 200);
+    return () => clearInterval(id);
+  }, []);
+
+  const slide = config.slides[live.currentSlideIndex] ?? config.slides[0];
+  const category = useMemo<Category | undefined>(
+    () => (slide?.kind === 'category' ? config.categories.find((c) => c.id === slide.categoryId) : undefined),
+    [slide, config.categories]
+  );
+
+  const remainingMs =
+    live.votingStatus === 'open' && live.votingEndsAt
+      ? Math.max(0, live.votingEndsAt - nowMs)
+      : Math.max(0, live.votingRemainingMs);
+  const remainingSec = Math.ceil(remainingMs / 1000);
+
+  const myVote = category ? votes[category.id]?.[voterToken] : undefined;
+  const { total: totalVotes } = useMemo(
+    () => tallyVotes(category ? votes[category.id] : undefined),
+    [category, votes]
+  );
+  const connectedCount = Math.max(getActivePresenceCount(presence), Object.keys(presence).length, totalVotes, 1);
+  const progressPct = Math.min(100, Math.round((totalVotes / connectedCount) * 100));
+
+  const pickFromRoster = (p: Participant) => {
+    const next: StoredProfile = {
+      participantId: p.id,
+      name: p.name,
+      telegram: p.telegram,
+      species: p.species,
+      photoUrl: p.avatarUrl,
+      source: 'roster',
+    };
+    saveMyProfile(next);
+    setProfile(next);
+    onSendPresence(voterToken, next);
+  };
+
+  const submitManualProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualName.trim()) return;
+    const next: StoredProfile = {
+      name: manualName.trim(),
+      telegram: manualTelegram.trim()
+        ? manualTelegram.trim().startsWith('@')
+          ? manualTelegram.trim()
+          : `@${manualTelegram.trim()}`
+        : undefined,
+      species: manualSpecies.trim() || undefined,
+      source: 'manual',
+    };
+    saveMyProfile(next);
+    setProfile(next);
+    onSendPresence(voterToken, next);
+  };
+
+  const handleVote = (candidateId: string) => {
+    if (!category || live.votingStatus !== 'open') return;
+    onCastVote(category.id, voterToken, candidateId);
+    setJustVotedId(candidateId);
+    fireMiniBurst();
+  };
+
+  // Profile onboarding screen
+  if (!profile) {
+    return (
+      <div className="gala-bg min-h-screen text-white p-4 pb-10">
+        <div className="max-w-md mx-auto space-y-5 pt-4">
+          <div className="text-center space-y-2">
+            <div className="inline-flex items-center gap-1.5 glass px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-widest text-amber-300 border-amber-400/35">
+              <Sparkles className="w-3.5 h-3.5" />
+              {config.eventTitle}
+            </div>
+            <h1 className="font-display font-black text-3xl text-gold-gradient">
+              ¡Bienvenido a la Gala!
+            </h1>
+            <p className="text-sm text-white/70">
+              Identifícate una sola vez para unirte a la sala. Tus votos en vivo serán{' '}
+              <span className="text-emerald-300 font-semibold">100% anónimos</span>.
+            </p>
+          </div>
+
+          {/* Roster picker */}
+          <div className="glass rounded-3xl p-4 space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-cyan-300">
+              ¿Están en la lista? Toca tu perfil
+            </h2>
+            <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+              {config.participants.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => pickFromRoster(p)}
+                  className="glass rounded-2xl p-2.5 flex items-center gap-2.5 text-left hover:border-amber-400/60 hover:bg-white/10 transition active:scale-95 cursor-pointer"
+                >
+                  <Avatar name={p.name} avatarUrl={p.avatarUrl} emoji={p.emoji} color={p.color} size="xs" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold truncate">{p.name}</div>
+                    <div className="text-[10px] text-white/50 truncate">{p.species ?? p.telegram ?? ''}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Manual fallback */}
+          <form onSubmit={submitManualProfile} className="glass rounded-3xl p-4 space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-amber-300">
+              O entra rápido con tu nombre
+            </h2>
+            <input
+              type="text"
+              required
+              placeholder="Tu nombre o fursona"
+              value={manualName}
+              onChange={(e) => setManualName(e.target.value)}
+              className="w-full rounded-xl bg-white/10 border border-white/15 px-3.5 py-2.5 text-sm outline-none focus:border-amber-400"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="@telegram (opcional)"
+                value={manualTelegram}
+                onChange={(e) => setManualTelegram(e.target.value)}
+                className="w-full rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-sm outline-none focus:border-amber-400"
+              />
+              <input
+                type="text"
+                placeholder="Especie (opcional)"
+                value={manualSpecies}
+                onChange={(e) => setManualSpecies(e.target.value)}
+                className="w-full rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-sm outline-none focus:border-amber-400"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full rounded-xl py-3 font-display font-bold text-sm bg-gradient-to-r from-amber-400 to-amber-500 text-[#1a1004] shadow-lg active:scale-98 transition cursor-pointer"
+            >
+              Entrar a los Furros Awards
+            </button>
+          </form>
+
+          <div className="flex items-center justify-center gap-4 pt-2">
+            <button
+              onClick={() => onSwitchMode('tv')}
+              className="text-xs text-white/50 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Tv className="w-3.5 h-3.5" /> Ver pantalla TV
+            </button>
+            <button
+              onClick={() => onSwitchMode('host')}
+              className="text-xs text-white/50 hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5" /> Soy Host
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const candidateList: Participant[] =
+    category && category.type === 'live_vote'
+      ? category.candidates && category.candidates.length > 0
+        ? (category.candidates
+            .map((id) => config.participants.find((p) => p.id === id))
+            .filter(Boolean) as Participant[])
+        : config.participants
+      : [];
+
+  return (
+    <div className="gala-bg min-h-screen text-white p-4 pb-16 flex flex-col">
+      {/* Compact top bar */}
+      <header className="max-w-md mx-auto w-full flex items-center justify-between gap-2 pb-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-fuchsia-500 flex items-center justify-center text-sm font-black shrink-0">
+            {profile.name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold truncate flex items-center gap-1.5">
+              {profile.name}
+              {profile.source === 'telegram' && (
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 uppercase">TG</span>
+              )}
+            </div>
+            <div className="text-[11px] text-white/50 truncate">Sala {config.roomCode}</div>
+          </div>
+        </div>
+        <button
+          onClick={() => {
+            clearMyProfile();
+            setProfile(null);
+          }}
+          className="glass px-2.5 py-1.5 rounded-full text-[11px] text-white/60 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+        >
+          <LogOut className="w-3 h-3" /> Cambiar
+        </button>
+      </header>
+
+      <main className="max-w-md mx-auto w-full flex-1 flex flex-col gap-4">
+        {/* LIVE VOTING OPEN */}
+        {category?.type === 'live_vote' && live.categoryStage === 'voting' && (
+          <div className="space-y-4 animate-pop-in">
+            <div className="glass-gold rounded-3xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
+                  <Vote className="w-4 h-4" /> Votación en vivo
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 font-display font-black text-lg ${
+                    remainingSec <= 10 ? 'text-rose-300 animate-pulse' : 'text-cyan-200'
+                  }`}
+                >
+                  <Clock className="w-4 h-4" /> {remainingSec}s
+                </span>
+              </div>
+              <div>
+                <h1 className="font-display font-black text-2xl leading-tight">
+                  {category.emoji} {category.title}
+                </h1>
+                <p className="text-xs text-white/75 mt-1">
+                  Elige a tu favorito. Tu voto es <span className="text-emerald-300 font-semibold">anónimo</span>.
+                </p>
+              </div>
+              {/* Progress bar */}
+              <div className="space-y-1">
+                <div className="h-2.5 rounded-full bg-black/30 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${progressPct}%`,
+                      background: 'linear-gradient(90deg, #22d3ee, #a855f7, #fbbf24)',
+                    }}
+                  />
+                </div>
+                <div className="flex justify-between text-[11px] text-white/70 font-semibold">
+                  <span>{totalVotes} votos recibidos</span>
+                  <span>{progressPct}%</span>
+                </div>
+              </div>
+            </div>
+
+            {myVote ? (
+              <div className="glass rounded-3xl p-6 text-center space-y-3 border border-emerald-400/40">
+                <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto" />
+                <div className="font-display font-black text-2xl text-emerald-200">
+                  ¡Voto registrado!
+                </div>
+                <p className="text-sm text-white/70">
+                  Gracias por participar de forma anónima. Mira el televisor para el conteo y ganador.
+                </p>
+                {live.votingStatus === 'open' && justVotedId && (
+                  <p className="text-[11px] text-white/45">
+                    Puedes cambiar tu voto antes de que termine el reloj si quieres.
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {live.votingStatus === 'open' ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                {candidateList.map((p) => {
+                  const selected = myVote === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => handleVote(p.id)}
+                      className={`glass rounded-2xl p-3 flex flex-col items-center text-center gap-2 transition active:scale-95 cursor-pointer border ${
+                        selected
+                          ? 'border-amber-400 bg-amber-400/20 shadow-[0_0_24px_rgba(251,191,36,0.35)]'
+                          : 'border-white/10 hover:border-fuchsia-400/50'
+                      }`}
+                    >
+                      <Avatar
+                        name={p.name}
+                        avatarUrl={p.avatarUrl}
+                        emoji={p.emoji}
+                        color={p.color}
+                        size="md"
+                        glow={selected}
+                      />
+                      <div className="min-w-0 w-full">
+                        <div className="font-display font-bold text-base truncate">{p.name}</div>
+                        {p.species && (
+                          <div className="text-[10px] text-white/55 truncate">{p.species}</div>
+                        )}
+                      </div>
+                      {selected && (
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                          ✓ Tu voto
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="glass rounded-2xl p-4 text-center text-sm text-amber-200 font-semibold">
+                {live.votingStatus === 'paused'
+                  ? '⏸️ Votación en pausa momentánea'
+                  : '⏳ Esperando a que el Host abra la votación'}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* WAITING / WATCHING TV */}
+        {!(category?.type === 'live_vote' && live.categoryStage === 'voting') && (
+          <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 py-8 animate-pop-in">
+            <div className="w-24 h-24 rounded-full glass flex items-center justify-center text-5xl animate-float-slow border-amber-400/35">
+              {category ? category.emoji : slide?.emoji ?? '🏆'}
+            </div>
+            <div className="space-y-2">
+              <div className="text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
+                {category ? category.title : slide?.title ?? config.eventTitle}
+              </div>
+              <h2 className="font-display font-black text-2xl">
+                ¡Atento a la pantalla!
+              </h2>
+              <p className="text-sm text-white/70 max-w-xs mx-auto leading-relaxed">
+                {category?.type === 'live_vote' && live.categoryStage === 'winner'
+                  ? '¡Ya se reveló el ganador en el televisor! 🎉'
+                  : category?.type === 'live_vote'
+                  ? 'En segundos se abrirá la votación anónima aquí mismo en tu celular.'
+                  : 'Disfruta la presentación. Cuando toque una categoría de votación en vivo, te aparecerán las opciones aquí.'}
+              </p>
+            </div>
+            <div className="glass px-4 py-2 rounded-full inline-flex items-center gap-2 text-xs text-cyan-200">
+              <Users className="w-3.5 h-3.5" />
+              {connectedCount} furros conectados en sala
+            </div>
+          </div>
+        )}
+      </main>
+
+      <footer className="max-w-md mx-auto w-full flex items-center justify-center gap-5 pt-4 text-[11px] text-white/40">
+        <button onClick={() => onSwitchMode('tv')} className="hover:text-white inline-flex items-center gap-1 cursor-pointer">
+          <Tv className="w-3.5 h-3.5" /> TV
+        </button>
+        <button onClick={() => onSwitchMode('host')} className="hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer">
+          <Shield className="w-3.5 h-3.5" /> Panel Host
+        </button>
+      </footer>
+    </div>
+  );
+}
