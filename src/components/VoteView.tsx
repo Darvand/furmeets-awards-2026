@@ -27,7 +27,7 @@ import {
 import { fireMiniBurst } from '../lib/confetti';
 import { activeCandidates, matchesSearch, voteKey } from '../lib/voting';
 import { fileToAvatarDataUrl } from '../lib/image';
-import { newPostId, type SocialState } from '../lib/social';
+import { MAX_POST_LEN, newPostId, type SocialState } from '../lib/social';
 import { Composer, EmoteBar, PostCard } from './SocialParts';
 import { Avatar } from './Avatar';
 
@@ -71,7 +71,6 @@ export function VoteView({
   const [rosterQuery, setRosterQuery] = useState('');
   const [photoSheet, setPhotoSheet] = useState<{ preview: string | null; busy: boolean; error: string | null } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [commentOpen, setCommentOpen] = useState(false);
   const [commentSent, setCommentSent] = useState(false);
   const inTelegram = useMemo(() => !!getTelegramUser(), []);
 
@@ -328,7 +327,7 @@ export function VoteView({
   const filteredCandidates = candidateList.filter((p) => matchesSearch(p, candidateQuery));
 
   return (
-    <div className="gala-bg min-h-screen text-white p-4 pb-16 flex flex-col">
+    <div className="gala-bg min-h-screen text-white p-4 pb-28 flex flex-col">
       {/* Compact top bar */}
       <header className="max-w-md mx-auto w-full flex items-center justify-between gap-2 pb-4">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -634,40 +633,13 @@ export function VoteView({
         )}
       </main>
 
-      {commentOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" onClick={() => setCommentOpen(false)}>
-          <div className="glass rounded-3xl p-5 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <h2 className="font-display font-black text-lg">💬 Comentar en el chat en vivo</h2>
-              <button onClick={() => setCommentOpen(false)} aria-label="Cerrar" className="text-white/60 cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-[11px] text-white/55">
-              Saldrá en la pantalla con tu nombre y tu foto. No es anónimo (tus votos sí lo son).
-            </p>
-            <Composer
-              placeholder="Escribe tu comentario..."
-              onSend={(t) => {
-                sendPost('comments', t);
-                setCommentSent(true);
-                setCommentOpen(false);
-                window.setTimeout(() => setCommentSent(false), 2500);
-              }}
-            />
-          </div>
-        </div>
-      )}
       {commentSent && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 glass px-4 py-2 rounded-full text-xs font-bold text-emerald-300">
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 glass px-4 py-2 rounded-full text-xs font-bold text-emerald-300">
           Comentario enviado ✓
         </div>
       )}
 
       <footer className="max-w-md mx-auto w-full flex items-center justify-center gap-5 pt-4 text-[11px] text-white/40">
-        <button onClick={() => setCommentOpen(true)} className="text-amber-200/80 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer font-semibold">
-          <MessageCircle className="w-3.5 h-3.5" /> Comentar en el chat
-        </button>
         <button onClick={() => onSwitchMode('tv')} className="hover:text-white inline-flex items-center gap-1 cursor-pointer">
           <Tv className="w-3.5 h-3.5" /> TV
         </button>
@@ -675,6 +647,57 @@ export function VoteView({
           <Shield className="w-3.5 h-3.5" /> Panel Host
         </button>
       </footer>
+
+      <ChatBar
+        onSend={(t) => {
+          sendPost('comments', t);
+          setCommentSent(true);
+          window.setTimeout(() => setCommentSent(false), 2500);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Barra fija abajo: siempre disponible para escribir al chat en vivo de la TV. */
+function ChatBar({ onSend }: { onSend: (text: string) => void }) {
+  const [text, setText] = useState('');
+  const [wait, setWait] = useState(false);
+  const clean = text.trim();
+  const send = () => {
+    if (!clean || wait) return;
+    onSend(clean.slice(0, MAX_POST_LEN));
+    setText('');
+    setWait(true);
+    window.setTimeout(() => setWait(false), 4000);
+  };
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-3 pt-2 bg-gradient-to-t from-[#0b0818] via-[#0b0818]/95 to-transparent">
+      <div className="max-w-md mx-auto flex items-center gap-2 glass rounded-2xl pl-3 pr-1.5 py-1.5 border border-white/15">
+        <MessageCircle className="w-4 h-4 text-amber-300/80 shrink-0" />
+        <input
+          value={text}
+          maxLength={MAX_POST_LEN}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') send();
+          }}
+          placeholder="Escribe al chat en vivo de la TV…"
+          enterKeyHint="send"
+          className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder:text-white/40 py-1.5"
+        />
+        <button
+          onClick={send}
+          disabled={!clean || wait}
+          aria-label="Enviar comentario"
+          className="shrink-0 px-3.5 py-2 rounded-xl font-display font-bold text-xs bg-gradient-to-r from-amber-400 to-amber-500 text-[#1a1004] disabled:opacity-40 cursor-pointer active:scale-95"
+        >
+          Enviar
+        </button>
+      </div>
+      <p className="max-w-md mx-auto text-center text-[10px] text-white/35 pt-1">
+        Sale en la TV con tu nombre y foto · tus votos siguen siendo anónimos
+      </p>
     </div>
   );
 }
