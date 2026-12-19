@@ -960,26 +960,44 @@ function RecognitionStageBody({
       );
     }
 
-    return (
-      <div
-        className={`w-full ${image ? 'max-w-5xl' : 'max-w-3xl'} glass-gold rounded-3xl px-10 py-8 flex ${
-          image ? 'flex-row items-center text-left gap-8' : 'flex-col items-center text-center gap-5'
-        } animate-winner relative`}
-      >
-        {image && (
+    const badge = (
+      <span className="px-4 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-xs font-extrabold uppercase tracking-[0.22em] text-amber-200 inline-flex items-center gap-1.5">
+        <Trophy className="w-4 h-4" />
+        {category.winnerStatus === 'unanimous' ? '¡Ganador UNÁNIME del Consejo!' : 'Ganador del Consejo'}
+      </span>
+    );
+    const note = category.judgeNote && (
+      <p className="text-base sm:text-lg text-amber-100/85 italic max-w-2xl border-t border-white/15 pt-3">
+        “{category.judgeNote}”
+      </p>
+    );
+
+    if (image) {
+      // Con imagen: banner arriba, imagen grande al centro, nombre debajo.
+      return (
+        <div className="w-full max-w-6xl flex flex-col items-center text-center gap-3 animate-winner">
+          {badge}
           <img
             src={image}
             alt=""
-            className="w-[55%] aspect-video object-cover rounded-2xl border border-amber-300/40 shadow-2xl shrink-0"
+            className="h-[42vh] max-w-full aspect-video object-cover rounded-3xl border-2 border-amber-300/50 shadow-[0_0_60px_rgba(251,191,36,0.25)]"
           />
-        )}
-        <div className={`flex flex-col ${image ? 'items-start flex-1 min-w-0' : 'items-center'} gap-5`}>
-        <span className="px-4 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-xs font-extrabold uppercase tracking-[0.22em] text-amber-200 inline-flex items-center gap-1.5">
-          <Trophy className="w-4 h-4" />
-          {category.winnerStatus === 'unanimous'
-            ? '¡Ganador UNÁNIME del Consejo!'
-            : 'Ganador del Consejo'}
-        </span>
+          <h3 className="font-display font-black text-5xl lg:text-6xl text-gold-gradient leading-tight">
+            {winner.name}
+          </h3>
+          {(winner.species || winner.telegram) && (
+            <div className="text-lg text-white/80 font-semibold -mt-1">
+              {winner.species ?? ''} {winner.telegram ? `• ${winner.telegram}` : ''}
+            </div>
+          )}
+          {note}
+        </div>
+      );
+    }
+
+    return (
+      <div className="w-full max-w-3xl glass-gold rounded-3xl px-10 py-10 flex flex-col items-center text-center gap-5 animate-winner relative">
+        {badge}
         <Avatar
           name={winner.name}
           avatarUrl={winner.avatarUrl}
@@ -997,12 +1015,7 @@ function RecognitionStageBody({
             </div>
           )}
         </div>
-        {category.judgeNote && (
-          <p className="text-base sm:text-lg text-amber-100/85 italic max-w-xl border-t border-white/15 pt-4">
-            “{category.judgeNote}”
-          </p>
-        )}
-        </div>
+        {note}
       </div>
     );
   }
