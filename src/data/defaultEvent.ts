@@ -798,10 +798,10 @@ export const DEFAULT_CATEGORIES: Category[] = [
     id: 'rec-artista',
     type: 'live_vote',
     title: 'Artista del año',
-    subtitle: 'Votación en vivo entre los nominados del consejo 🎨',
+    subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨',
     emoji: '🎨',
     accentColor: '#ec4899',
-    candidates: ['Diw', 'Jack', 'Noah', 'Silver', 'Stardust'].map(pid),
+    candidates: [],
     voteDurationSec: 45,
   },
   {
@@ -953,10 +953,10 @@ export function migrateConfig(config: EventConfig): EventConfig {
     id: old.id,
     type: 'live_vote',
     title: old.title,
-    subtitle: 'Votación en vivo entre los nominados del consejo 🎨',
+    subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨',
     emoji: old.emoji,
     accentColor: old.accentColor,
-    candidates: old.nominees ?? [],
+    candidates: [], // vacío = vota todo el grupo
     voteDurationSec: 45,
   };
   const categories = config.categories.map((c) => (c.id === old.id ? migrated : c));
