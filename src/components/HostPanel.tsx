@@ -1,3 +1,4 @@
+import { fileToWinnerImage } from '../lib/winnerImages';
 import { useMemo, useState } from 'react';
 import {
   ChevronLeft,
@@ -58,6 +59,8 @@ interface HostPanelProps {
   social: SocialState;
   onDeleteSocial: (kind: 'comments' | 'moments', id: string) => void;
   onClearComments: () => void;
+  winnerImages: Record<string, string>;
+  onSetWinnerImage: (categoryId: string, dataUrl: string | null) => void;
   onSwitchMode: (mode: 'tv' | 'vote') => void;
 }
 
@@ -78,6 +81,8 @@ export function HostPanel({
   social,
   onDeleteSocial,
   onClearComments,
+  winnerImages,
+  onSetWinnerImage,
   onSwitchMode,
 }: HostPanelProps) {
   const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem('furros_host_unlocked') === '1');
@@ -1132,6 +1137,54 @@ export function HostPanel({
                 />
               </div>
             ))}
+
+            <div className="glass rounded-3xl p-4 space-y-2.5">
+              <div className="font-display font-bold text-sm text-amber-300">🖼️ Imagen del ganador (16:9)</div>
+              <p className="text-[11px] text-white/55">
+                Se muestra en la TV al revelar el ganador de cada premio del consejo. Se ajusta sola a 1280×720
+                (JPEG liviano).
+              </p>
+              {config.categories
+                .filter((c) => c.type === 'recognition')
+                .map((c) => (
+                  <div key={c.id} className="flex items-center gap-3">
+                    {winnerImages[c.id] ? (
+                      <img src={winnerImages[c.id]} alt="" className="w-24 aspect-video object-cover rounded-lg border border-white/20" />
+                    ) : (
+                      <div className="w-24 aspect-video rounded-lg border border-dashed border-white/20 grid place-items-center text-lg">
+                        {c.emoji}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0 text-xs font-semibold truncate">{c.title}</div>
+                    <label className="glass px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1">
+                      <Upload className="w-3 h-3" /> {winnerImages[c.id] ? 'Cambiar' : 'Imagen'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f) return;
+                          try {
+                            onSetWinnerImage(c.id, await fileToWinnerImage(f));
+                          } catch {
+                            alert('No se pudo leer esa imagen.');
+                          }
+                        }}
+                      />
+                    </label>
+                    {winnerImages[c.id] && (
+                      <button
+                        onClick={() => onSetWinnerImage(c.id, null)}
+                        className="glass px-2 py-1 rounded-lg text-[11px] font-bold text-rose-300"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                ))}
+            </div>
           </div>
         )}
 

@@ -11,6 +11,7 @@ import {
 } from './lib/sync';
 import { applyAvatars } from './lib/avatars';
 import { SocialClient, type SocialState } from './lib/social';
+import { WinnerImageStore, type WinnerImages } from './lib/winnerImages';
 import { voteKey } from './lib/voting';
 import { migrateConfig } from './data/defaultEvent';
 import { TVStage } from './components/TVStage';
@@ -47,6 +48,8 @@ export function App() {
   const clientRef = useRef<AwardsSyncClient | null>(null);
   const [social, setSocial] = useState<SocialState>({ comments: [], moments: [], winner: { key: null, counts: {} } });
   const socialRef = useRef<SocialClient | null>(null);
+  const [winnerImages, setWinnerImages] = useState<WinnerImages>({});
+  const imagesRef = useRef<WinnerImageStore | null>(null);
   const [avatarOverrides, setAvatarOverrides] = useState<Record<string, string>>({});
   // Migraciones de datos guardados (también para Host, para que los índices de slide coincidan).
   const baseConfig = useMemo(() => migrateConfig(snapshot.config), [snapshot.config]);
@@ -71,6 +74,22 @@ export function App() {
     // Intentionally initialize once per roomCode
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode]);
+
+  // Imágenes de ganador (solo las necesitan TV y Host).
+  useEffect(() => {
+    if (mode === 'vote') return;
+    const store = new WinnerImageStore(roomCode, initialFb || snapshot.config.firebaseDatabaseUrl || '', setWinnerImages);
+    imagesRef.current = store;
+    store.start();
+    return () => {
+      store.stop();
+      imagesRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomCode, mode]);
+  const handleSetWinnerImage = useCallback((categoryId: string, dataUrl: string | null) => {
+    void imagesRef.current?.set(categoryId, dataUrl);
+  }, []);
 
   // Comentarios / momentos / reacciones: cada pantalla consulta solo lo que necesita.
   useEffect(() => {
@@ -218,6 +237,8 @@ export function App() {
         social={social}
         onDeleteSocial={handleDeleteSocial}
         onClearComments={handleClearComments}
+        winnerImages={winnerImages}
+        onSetWinnerImage={handleSetWinnerImage}
         onResetAll={handleResetAll}
         onSwitchMode={(m) => switchMode(m)}
       />
@@ -237,6 +258,7 @@ export function App() {
       onOpenVote={() => switchMode('vote')}
       onLocalLiveChange={handleUpdateLive}
       social={social}
+      winnerImages={winnerImages}
     />
   );
 }

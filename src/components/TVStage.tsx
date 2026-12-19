@@ -40,6 +40,7 @@ interface TVStageProps {
   onOpenVote: () => void;
   onLocalLiveChange: (patch: Partial<LiveState>) => void;
   social: SocialState;
+  winnerImages?: Record<string, string>;
 }
 
 export function TVStage({
@@ -54,6 +55,7 @@ export function TVStage({
   onOpenVote,
   onLocalLiveChange,
   social,
+  winnerImages = {},
 }: TVStageProps) {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -335,6 +337,7 @@ export function TVStage({
             votes={votes[voteKey(category.id, live)]}
             connectedCount={connectedCount}
             remainingSec={remainingSec}
+            winnerImage={winnerImages[category.id]}
           />
         )}
 
@@ -614,6 +617,7 @@ function CategoryStageView({
   votes,
   connectedCount,
   remainingSec,
+  winnerImage,
 }: {
   category: Category;
   live: LiveState;
@@ -622,6 +626,7 @@ function CategoryStageView({
   votes: Record<string, string> | undefined;
   connectedCount: number;
   remainingSec: number;
+  winnerImage?: string;
 }) {
   const typeMeta = category.isSpecial
     ? { label: '⭐ Categoría Especial 2026', color: 'text-amber-200 border-amber-400/70' }
@@ -688,6 +693,7 @@ function CategoryStageView({
           category={category}
           live={live}
           participantMap={participantMap}
+          image={winnerImage}
         />
       )}
 
@@ -884,10 +890,12 @@ function RecognitionStageBody({
   category,
   live,
   participantMap,
+  image,
 }: {
   category: Category;
   live: LiveState;
   participantMap: Map<string, Participant>;
+  image?: string;
 }) {
   const nomineeIds = category.nominees ?? [];
   const winner = category.winnerId ? participantMap.get(category.winnerId) : undefined;
@@ -953,7 +961,19 @@ function RecognitionStageBody({
     }
 
     return (
-      <div className="w-full max-w-3xl glass-gold rounded-3xl px-10 py-10 flex flex-col items-center text-center gap-5 animate-winner relative">
+      <div
+        className={`w-full ${image ? 'max-w-5xl' : 'max-w-3xl'} glass-gold rounded-3xl px-10 py-8 flex ${
+          image ? 'flex-row items-center text-left gap-8' : 'flex-col items-center text-center gap-5'
+        } animate-winner relative`}
+      >
+        {image && (
+          <img
+            src={image}
+            alt=""
+            className="w-[55%] aspect-video object-cover rounded-2xl border border-amber-300/40 shadow-2xl shrink-0"
+          />
+        )}
+        <div className={`flex flex-col ${image ? 'items-start flex-1 min-w-0' : 'items-center'} gap-5`}>
         <span className="px-4 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-xs font-extrabold uppercase tracking-[0.22em] text-amber-200 inline-flex items-center gap-1.5">
           <Trophy className="w-4 h-4" />
           {category.winnerStatus === 'unanimous'
@@ -982,6 +1002,7 @@ function RecognitionStageBody({
             “{category.judgeNote}”
           </p>
         )}
+        </div>
       </div>
     );
   }
