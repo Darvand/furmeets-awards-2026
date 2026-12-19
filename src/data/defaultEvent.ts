@@ -4,6 +4,7 @@ import { EXTRACTED_MEMBERS } from './extractedMembers';
 /** Firebase descarta null/[]; por eso "sin desempate" es un objeto con round 0. */
 export const NO_RUNOFF: RunoffState = { categoryId: '', round: 0, candidateIds: [] };
 import avatarManifest from './avatarManifest.json';
+import TGID_OVERRIDES from './tgIdOverrides.json';
 
 const AVATAR_SET = new Set<string>(avatarManifest as string[]);
 
@@ -17,6 +18,11 @@ const EMOJIS = [
   '🐺', '🦊', '🐱', '🐉', '🐻', '🐰', '🐾', '🐯', '🦦', '🐶',
   '🦇', '🦁', '🐼', '🦝', '🦌', '🦄', '🐦', '🦈', '🐆', '🦔',
 ];
+
+/** Como slug, pero también pliega letras decorativas (𝗪𝗔𝗡𝗗𝗬 -> wandy) SOLO para comparar nombres. */
+function matchSlug(name: string): string {
+  return slug(name.normalize('NFKD'));
+}
 
 function slug(name: string): string {
   return name
@@ -78,23 +84,42 @@ export const DEFAULT_PARTICIPANTS: Participant[] = (() => {
   const existingBySlug = new Map<string, Participant>();
   list.forEach((p) => existingBySlug.set(p.id, p));
 
+  // Asignación manual (id de participante -> tgId) para los casos que el nombre no resuelve.
+  Object.entries(TGID_OVERRIDES as Record<string, string>).forEach(([pid, tgId]) => {
+    const p = existingBySlug.get(pid);
+    if (p) p.tgId = tgId;
+  });
+  const claimed = new Set(list.map((p) => p.tgId).filter(Boolean) as string[]);
+
+  // Un tgId SOLO se asocia a un participante si el nombre coincide de verdad. Antes había un
+  // "match parcial" laxo: los nombres con letras decorativas (𝙵𝙾𝙼𝙰𝙻𝙷𝙰𝚄𝚃, ✨𝘡𝘦𝘱𝘩𝘺𝘳✨...) daban un slug
+  // vacío y se pegaban al primer participante libre, mostrando la foto de otra persona.
+  // Pasada 1: coincidencia exacta de nombre.
+  const pending: { m: (typeof EXTRACTED_MEMBERS)[number]; idx: number }[] = [];
   EXTRACTED_MEMBERS.forEach((m, idx) => {
-    const mSlug = slug(m.name);
-    const direct = existingBySlug.get(mSlug);
-    if (direct) {
-      if (!direct.tgId) direct.tgId = m.tgId;
+    if (claimed.has(m.tgId)) return;
+    const direct = existingBySlug.get(matchSlug(m.name));
+    if (direct && !direct.tgId) {
+      direct.tgId = m.tgId;
+      claimed.add(m.tgId);
       return;
     }
-    // Partial prefix match for known entries like "Darvand Frovonwill" -> "darvand"
-    const partial = list.find(
-      (p) => !p.tgId && (mSlug.startsWith(p.id) || p.id.startsWith(mSlug)) && p.id.length >= 4
-    );
+    pending.push({ m, idx });
+  });
+  // Pasada 2: "Darvand Frovonwill" -> darvand (solo prefijo en límite de palabra, >= 4 letras).
+  pending.forEach(({ m, idx }) => {
+    const mSlug = matchSlug(m.name);
+    const idSlug = slug(m.name);
+    const partial = mSlug
+      ? list.find((p) => !p.tgId && p.id.length >= 4 && mSlug.startsWith(`${p.id}-`))
+      : undefined;
     if (partial) {
       partial.tgId = m.tgId;
       return;
     }
+    const id = idSlug && !existingBySlug.has(idSlug) ? idSlug : `tg-${m.tgId}`;
     const added: Participant = {
-      id: mSlug || `tg-${m.tgId}`,
+      id,
       tgId: m.tgId,
       name: m.name,
       emoji: EMOJIS[(list.length + idx) % EMOJIS.length],
@@ -1073,8 +1098,29 @@ function migrateRemovals(config: EventConfig): EventConfig {
   };
 }
 
+/**
+ * Corrige configuraciones guardadas con tgId/foto equivocados (bug del match de nombres):
+ * para participantes por defecto, el tgId se vuelve a tomar de los valores por defecto y se
+ * descarta la foto derivada (./avatars/<id>.jpg). Las fotos puestas a mano no se tocan.
+ */
+function migrateTgIds(config: EventConfig): EventConfig {
+  const ref = new Map(DEFAULT_PARTICIPANTS.map((p) => [p.id, p]));
+  let changed = false;
+  const participants = config.participants.map((p) => {
+    const d = ref.get(p.id);
+    if (!d) return p;
+    const derived = !p.avatarUrl || /^\.\/avatars\/\d+\.jpg$/.test(p.avatarUrl);
+    if (p.tgId === d.tgId && (!derived || p.avatarUrl === d.avatarUrl)) return p;
+    changed = true;
+    const next = { ...p, tgId: d.tgId };
+    if (derived) next.avatarUrl = d.avatarUrl;
+    return next;
+  });
+  return changed ? { ...config, participants } : config;
+}
+
 export function migrateConfig(config: EventConfig): EventConfig {
-  config = migrateRemovals(config);
+  config = migrateTgIds(migrateRemovals(config));
   let c = migrateToLive(config, 'rec-artista', { subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨' });
   c = migrateToLive(c, 'rec-palabroso', {
     subtitle: 'El más grosero: suelta insultos y malas palabras a cada rato 🤬',
