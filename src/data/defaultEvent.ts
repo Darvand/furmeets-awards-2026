@@ -20,6 +20,9 @@ const EMOJIS = [
 ];
 
 /** Como slug, pero también pliega letras decorativas (𝗪𝗔𝗡𝗗𝗬 -> wandy) SOLO para comparar nombres. */
+/** Nombre a mostrar en lugar del de Telegram (el id del participante no cambia, para no perder sus votos). */
+const NAME_OVERRIDES: Record<string, string> = { '1455544313': 'Hur4ce' };
+
 function matchSlug(name: string): string {
   return slug(name.normalize('NFKD'));
 }
@@ -121,7 +124,7 @@ export const DEFAULT_PARTICIPANTS: Participant[] = (() => {
     const added: Participant = {
       id,
       tgId: m.tgId,
-      name: m.name,
+      name: NAME_OVERRIDES[m.tgId] ?? m.name,
       emoji: EMOJIS[(list.length + idx) % EMOJIS.length],
       color: PALETTE[(list.length + idx) % PALETTE.length],
     };
@@ -1217,6 +1220,15 @@ function migrateTgIds(config: EventConfig): EventConfig {
 }
 
 export function migrateConfig(config: EventConfig): EventConfig {
+  // Renombre: "Esteban Cosa Bien Hecha" -> "Hur4ce" (mismo id).
+  if (config.participants.some((p) => p.tgId === '1455544313' && p.name === 'Esteban Cosa Bien Hecha')) {
+    config = {
+      ...config,
+      participants: config.participants.map((p) =>
+        p.tgId === '1455544313' && p.name === 'Esteban Cosa Bien Hecha' ? { ...p, name: 'Hur4ce' } : p
+      ),
+    };
+  }
   // Renombre: "El más sexy" -> "El furro que me comería" (un título personalizado se respeta).
   if (config.categories.some((c) => c.id === 'vote-sexy' && c.title === 'El más sexy')) {
     config = {
