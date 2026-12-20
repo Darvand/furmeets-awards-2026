@@ -17,13 +17,14 @@ import { migrateConfig } from './data/defaultEvent';
 import { TVStage } from './components/TVStage';
 import { VoteView } from './components/VoteView';
 import { HostPanel } from './components/HostPanel';
+import { SummaryView } from './components/SummaryView';
 
-type AppMode = 'tv' | 'vote' | 'host';
+type AppMode = 'tv' | 'vote' | 'host' | 'summary';
 
 function getInitialMode(): AppMode {
   const params = new URLSearchParams(window.location.search);
   const mode = params.get('mode');
-  if (mode === 'vote' || mode === 'host' || mode === 'tv') return mode;
+  if (mode === 'vote' || mode === 'host' || mode === 'tv' || mode === 'summary') return mode;
   // Auto-open vote mode if launched inside Telegram Mini App without explicit mode
   if (window.Telegram?.WebApp?.initDataUnsafe?.user) return 'vote';
   return 'tv';
@@ -203,6 +204,10 @@ export function App() {
     () => buildJoinUrl(roomCode, 'host', snapshot.config.firebaseDatabaseUrl),
     [roomCode, snapshot.config.firebaseDatabaseUrl]
   );
+
+  if (mode === 'summary') {
+    return <SummaryView config={config} live={snapshot.live} votes={snapshot.votes} winnerImages={winnerImages} />;
+  }
 
   if (mode === 'vote') {
     return (
