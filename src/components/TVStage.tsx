@@ -352,7 +352,7 @@ export function TVStage({
         )}
 
         {slide?.kind === 'raffle' && (
-          <RaffleSlide slide={slide} live={live} participantMap={participantMap} connectedCount={connectedCount} />
+          <RaffleSlide slide={slide} live={live} participantMap={participantMap} presence={presence} />
         )}
 
         {slide?.kind === 'finale' && (

@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Gift, Trophy } from 'lucide-react';
-import type { LiveState, Participant, Slide } from '../types';
+import type { LiveState, Participant, PresenceMap, Slide } from '../types';
 import { Avatar } from './Avatar';
 import { audioEngine } from '../lib/audio';
 import { fireWinnerConfetti } from '../lib/confetti';
-import { RAFFLE_MS, raffleDone, raffleSchedule } from '../lib/raffle';
+import { RAFFLE_MS, raffleCandidates, raffleDone, raffleSchedule } from '../lib/raffle';
 
 interface Props {
   slide: Slide;
   live: LiveState;
   participantMap: Map<string, Participant>;
-  connectedCount: number;
+  presence: PresenceMap;
 }
 
 /** Pantalla de TV del sorteo: pasa rápido por los conectados y frena poco a poco hasta el ganador. */
-export function RaffleSlide({ slide, live, participantMap, connectedCount }: Props) {
+export function RaffleSlide({ slide, live, participantMap, presence }: Props) {
   const raffle = live.raffle && live.raffle.slideId === slide.id ? live.raffle : undefined;
   const no = slide.raffleNo ?? raffle?.no ?? 1;
   const pool = raffle?.pool ?? [];
@@ -79,19 +79,61 @@ export function RaffleSlide({ slide, live, participantMap, connectedCount }: Pro
   const shown = finished && raffle ? { n: raffle.winnerName, p: raffle.winnerPid } : current;
   const person = shown?.p ? participantMap.get(shown.p) : undefined;
 
-  // ---- Esperando que el host lance el sorteo ----
+  // ---- Esperando que el host lance el sorteo: se ve quiénes participan ----
   if (!raffle) {
+    const { list } = raffleCandidates(presence);
+    const n = list.length;
+    // más gente => tarjetas más pequeñas para que quepan todos
+    const size = n > 60 ? 'sm' : n > 24 ? 'md' : 'lg';
+    const avSize = n > 60 ? 'xs' : n > 24 ? 'sm' : 'md';
     return (
-      <div className="w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-5 animate-pop-in">
+      <div className="w-full max-w-6xl mx-auto flex flex-col items-center text-center gap-4 animate-pop-in">
         <span className="glass-gold px-5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-[0.25em] text-amber-200">
           Sorteo sorpresa #{no}
         </span>
-        <div className="text-[9rem] leading-none animate-float-slow">🎁</div>
-        <h2 className="font-display font-black text-5xl lg:text-6xl text-gold-gradient">¡Hay un premio para uno de ustedes!</h2>
-        <p className="text-xl text-white/75">
-          Participan todos los que estén conectados desde su celular
-          <span className="block text-amber-200 font-bold mt-1">{connectedCount} furros listos en sala</span>
-        </p>
+        <div className="flex items-center gap-4">
+          <div className="text-6xl leading-none animate-float-slow">🎁</div>
+          <div className="text-left">
+            <h2 className="font-display font-black text-4xl lg:text-5xl text-gold-gradient leading-tight">
+              ¡Hay un premio para uno de ustedes!
+            </h2>
+            <p className="text-lg text-white/75">
+              Participan los <b className="text-amber-200">{n}</b> furros conectados. ¡Mantén tu celular a la mano!
+            </p>
+          </div>
+        </div>
+
+        <div
+          className={`flex flex-wrap justify-center content-start ${size === 'sm' ? 'gap-1.5' : 'gap-2.5'} max-h-[56vh] overflow-hidden w-full`}
+        >
+          {list.map((e) => {
+            const person = e.pid ? participantMap.get(e.pid) : undefined;
+            return (
+              <div
+                key={e.token}
+                className={`glass rounded-2xl flex items-center gap-2 ${
+                  size === 'sm' ? 'px-1.5 py-1' : size === 'md' ? 'px-2 py-1.5' : 'px-3 py-2'
+                }`}
+              >
+                <Avatar
+                  name={e.name}
+                  avatarUrl={person?.avatarUrl}
+                  emoji={person?.emoji ?? '🐾'}
+                  color={person?.color ?? '#f59e0b'}
+                  size={avSize}
+                />
+                <span
+                  className={`font-semibold text-white/90 truncate max-w-[9rem] ${
+                    size === 'sm' ? 'text-[11px]' : size === 'md' ? 'text-xs' : 'text-sm'
+                  }`}
+                >
+                  {e.name}
+                </span>
+              </div>
+            );
+          })}
+          {n === 0 && <div className="text-white/50 text-sm">Aún no hay nadie conectado.</div>}
+        </div>
       </div>
     );
   }

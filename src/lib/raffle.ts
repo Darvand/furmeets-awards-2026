@@ -13,25 +13,19 @@ export interface RaffleStats {
   total: number;
   /** Personas distintas (un mismo furro puede tener varios registros: otro celular o navegador). */
   unique: number;
-  /** Excluidos por haber ganado ya un premio. */
-  winners: number;
 }
 
 /**
  * Participantes del sorteo: TODOS los que cuenta el "en sala" (mismo criterio que el contador de
- * la TV, que no descarta por antigüedad), sin repetir personas y sin quienes ya ganaron.
+ * la TV, que no descarta por antigüedad), sin repetir personas. Quien ya ganó puede volver a ganar.
  * Antes se filtraba por "señal reciente": con el celular bloqueado el navegador pausa la señal y
  * quedaban fuera casi todos.
  */
-export function raffleCandidates(
-  presence: PresenceMap,
-  excludeTokens: string[]
-): { list: RaffleEntry[]; stats: RaffleStats } {
+export function raffleCandidates(presence: PresenceMap): { list: RaffleEntry[]; stats: RaffleStats } {
   const seen = new Set<string>();
   const list: RaffleEntry[] = [];
   const members = Object.values(presence);
   let unique = 0;
-  let winners = 0;
   // los más recientes primero, así de cada persona se conserva su registro más activo
   members.sort((a, b) => b.lastSeen - a.lastSeen);
   for (const p of members) {
@@ -39,13 +33,9 @@ export function raffleCandidates(
     if (!key || seen.has(key)) continue;
     seen.add(key);
     unique++;
-    if (excludeTokens.includes(p.token)) {
-      winners++;
-      continue;
-    }
     list.push({ token: p.token, name: p.name, pid: p.participantId });
   }
-  return { list, stats: { total: members.length, unique, winners } };
+  return { list, stats: { total: members.length, unique } };
 }
 
 export function buildRaffle(slideId: string, no: number, pool: RaffleEntry[]): RaffleState {

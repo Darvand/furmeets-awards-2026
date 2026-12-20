@@ -21,13 +21,12 @@ export function RafflePanel({ slide, live, presence, onUpdateLive }: Props) {
   const winners = live.raffleWinners ?? [];
   const raffle = live.raffle && live.raffle.slideId === slide.id ? live.raffle : undefined;
   const running = !!raffle && !raffleDone(raffle);
-  const { list: candidates, stats } = raffleCandidates(presence, winners.map((w) => w.t));
+  const { list: candidates, stats } = raffleCandidates(presence);
 
   const draw = () => {
     if (candidates.length === 0 || running) return;
-    if (raffle && !confirm('Ya hay un ganador en este sorteo. ¿Sortear de nuevo? (el anterior no podrá volver a ganar)')) return;
+    if (raffle && !confirm('Ya hay un ganador en este sorteo. ¿Sortear de nuevo?')) return;
     const r = buildRaffle(slide.id, no, candidates);
-    // Si es un re-sorteo en este mismo slide, el ganador anterior ya está en raffleWinners.
     onUpdateLive({
       raffle: r,
       raffleWinners: [...winners, { t: r.winnerToken, n: r.winnerName, no }],
@@ -62,7 +61,7 @@ export function RafflePanel({ slide, live, presence, onUpdateLive }: Props) {
       </button>
       <p className="text-[11px] text-white/50">
         {stats.total} registros en sala → {stats.unique} personas distintas
-        {stats.winners > 0 ? ` → ${stats.winners} ya ganaron` : ''} → {candidates.length} participan.
+        {' '}→ {candidates.length} participan (todos pueden ganar, incluso quien ya ganó).
         {stats.total > stats.unique && ' (Un mismo furro con varios celulares o navegadores cuenta una sola vez.)'}
       </p>
 
