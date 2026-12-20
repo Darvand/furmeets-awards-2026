@@ -834,7 +834,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   {
     id: 'vote-sexy',
     type: 'live_vote',
-    title: 'El más sexy',
+    title: 'El furro que me comería',
     subtitle: 'Votación en vivo y anónima',
     emoji: '😏',
     accentColor: '#fb7185',
@@ -1217,6 +1217,15 @@ function migrateTgIds(config: EventConfig): EventConfig {
 }
 
 export function migrateConfig(config: EventConfig): EventConfig {
+  // Renombre: "El más sexy" -> "El furro que me comería" (un título personalizado se respeta).
+  if (config.categories.some((c) => c.id === 'vote-sexy' && c.title === 'El más sexy')) {
+    config = {
+      ...config,
+      categories: config.categories.map((c) =>
+        c.id === 'vote-sexy' && c.title === 'El más sexy' ? { ...c, title: 'El furro que me comería' } : c
+      ),
+    };
+  }
   // El PIN antiguo por defecto (2026) se reemplaza; uno personalizado se respeta.
   if (config.hostPin === '2026') config = { ...config, hostPin: '0165' };
   config = migrateTgIds(migrateRemovals(config));
