@@ -762,6 +762,26 @@ export const DEFAULT_CATEGORIES: Category[] = [
   },
   // ==================== 8 VOTACIONES EN VIVO + 1 ESPECIAL ====================
   {
+    id: 'vote-patoso',
+    type: 'live_vote',
+    title: 'El furro más patoso',
+    subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🤕',
+    emoji: '🤕',
+    accentColor: '#fb923c',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
+    id: 'vote-creativo',
+    type: 'live_vote',
+    title: 'El furro más creativo',
+    subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨',
+    emoji: '🎨',
+    accentColor: '#a78bfa',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
     id: 'vote-popufur',
     type: 'live_vote',
     title: 'El mejor popufur',
@@ -1108,6 +1128,32 @@ function migrateAdditions(config: EventConfig): EventConfig {
   return categories === config.categories && slides === config.slides ? config : { ...config, categories, slides };
 }
 
+/** "El más patoso" y "El más creativo": van al inicio de las votaciones en vivo. */
+const START_LIVE_IDS = ['vote-patoso', 'vote-creativo'];
+function migrateStartLive(config: EventConfig): EventConfig {
+  let categories = config.categories;
+  let slides = config.slides;
+  let n = 0;
+  for (const id of START_LIVE_IDS) {
+    if (!categories.some((c) => c.id === id)) {
+      const def = DEFAULT_CATEGORIES.find((c) => c.id === id);
+      if (!def) continue;
+      categories = [...categories, def];
+    }
+    if (slides.some((s) => s.kind === 'category' && s.categoryId === id)) continue;
+    const sec = slides.findIndex((s) => s.kind === 'section' && s.sectionType === 'live_vote');
+    const first = slides.findIndex(
+      (s) => s.kind === 'category' && categories.find((c) => c.id === s.categoryId)?.type === 'live_vote'
+    );
+    const base = sec >= 0 ? sec + 1 : first >= 0 ? first : -1;
+    if (base < 0) continue;
+    const slide: Slide = { id: `slide-${id}`, kind: 'category', categoryId: id };
+    const at = base + n++;
+    slides = [...slides.slice(0, at), slide, ...slides.slice(at)];
+  }
+  return categories === config.categories && slides === config.slides ? config : { ...config, categories, slides };
+}
+
 /** "El mejor consejero" ya no es el consejo: es quien da buenos consejos (vota todo el grupo). */
 function migrateConsejero(config: EventConfig): EventConfig {
   const c = config.categories.find((x) => x.id === 'vote-consejero');
@@ -1166,7 +1212,7 @@ export function migrateConfig(config: EventConfig): EventConfig {
     emoji: '🤬',
     accentColor: '#ef4444',
   });
-  c = migrateConsejero(migrateAdditions(c));
+  c = migrateStartLive(migrateConsejero(migrateAdditions(c)));
   const withRaffles = insertRaffles(c.slides);
   return withRaffles === c.slides ? c : { ...c, slides: withRaffles };
 }
