@@ -259,7 +259,7 @@ export function HostPanel({
           <div className="space-y-1">
             <h1 className="font-display font-black text-2xl text-gold-gradient">Control de Host</h1>
             <p className="text-xs text-white/65">
-              Ingresa el PIN de anfitrión (por defecto: <span className="font-mono text-amber-300">{config.hostPin}</span>)
+              Ingresa el PIN de anfitrión
             </p>
           </div>
           <input

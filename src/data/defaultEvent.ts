@@ -960,7 +960,7 @@ export function createDefaultConfig(): EventConfig {
     eventTitle: 'Furros Awards 2026',
     eventSubtitle: 'Gala de Cierre de Año',
     year: 2026,
-    hostPin: '2026',
+    hostPin: '0165',
     roomCode: 'FUR26',
     firebaseDatabaseUrl: 'https://furmeets-awards-2026-default-rtdb.firebaseio.com',
     telegramBotUrl: '',
@@ -1120,6 +1120,8 @@ function migrateTgIds(config: EventConfig): EventConfig {
 }
 
 export function migrateConfig(config: EventConfig): EventConfig {
+  // El PIN antiguo por defecto (2026) se reemplaza; uno personalizado se respeta.
+  if (config.hostPin === '2026') config = { ...config, hostPin: '0165' };
   config = migrateTgIds(migrateRemovals(config));
   let c = migrateToLive(config, 'rec-artista', { subtitle: 'Votación en vivo y anónima — ¡escanea el QR! 🎨' });
   c = migrateToLive(c, 'rec-palabroso', {
