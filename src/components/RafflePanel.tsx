@@ -62,7 +62,7 @@ export function RafflePanel({ slide, live, presence, onUpdateLive }: Props) {
       </button>
       {candidates.length === 0 && (
         <p className="text-[11px] text-white/50">
-          Nadie conectado (o todos los conectados ya ganaron). Se cuentan los celulares activos en el último minuto.
+          Nadie conectado (o todos los conectados ya ganaron). Se cuentan los celulares que dieron señal en los últimos 15 minutos (los mismos del contador "en sala").
         </p>
       )}
 

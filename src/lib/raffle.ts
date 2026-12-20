@@ -2,8 +2,12 @@ import type { PresenceMap, RaffleState } from '../types';
 
 /** Duración total de la animación del sorteo (ms). */
 export const RAFFLE_MS = 10000;
-/** "Conectado ahora": el celular manda presencia cada 15 s. */
-export const RAFFLE_ONLINE_MS = 60_000;
+/**
+ * "En sala" = misma regla que el contador de la TV (presencia en los últimos 15 min).
+ * El celular manda presencia cada 15 s, pero con la pantalla bloqueada o la pestaña en segundo
+ * plano el navegador pausa el temporizador; una ventana de 1 minuto dejaba fuera a casi todos.
+ */
+export const RAFFLE_ONLINE_MS = 15 * 60_000;
 
 export interface RaffleEntry {
   token: string;
