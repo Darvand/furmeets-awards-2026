@@ -2,31 +2,50 @@ import type { PresenceMap, RaffleState } from '../types';
 
 /** Duración total de la animación del sorteo (ms). */
 export const RAFFLE_MS = 10000;
-/**
- * "En sala" = misma regla que el contador de la TV (presencia en los últimos 15 min).
- * El celular manda presencia cada 15 s, pero con la pantalla bloqueada o la pestaña en segundo
- * plano el navegador pausa el temporizador; una ventana de 1 minuto dejaba fuera a casi todos.
- */
-export const RAFFLE_ONLINE_MS = 15 * 60_000;
-
 export interface RaffleEntry {
   token: string;
   name: string;
   pid?: string;
 }
 
-/** Conectados en este momento, sin repetidos y sin quienes ya ganaron un premio. */
-export function raffleCandidates(presence: PresenceMap, excludeTokens: string[], now = Date.now()): RaffleEntry[] {
+export interface RaffleStats {
+  /** Registros de presencia (lo que cuenta el "N en sala" de la TV). */
+  total: number;
+  /** Personas distintas (un mismo furro puede tener varios registros: otro celular o navegador). */
+  unique: number;
+  /** Excluidos por haber ganado ya un premio. */
+  winners: number;
+}
+
+/**
+ * Participantes del sorteo: TODOS los que cuenta el "en sala" (mismo criterio que el contador de
+ * la TV, que no descarta por antigüedad), sin repetir personas y sin quienes ya ganaron.
+ * Antes se filtraba por "señal reciente": con el celular bloqueado el navegador pausa la señal y
+ * quedaban fuera casi todos.
+ */
+export function raffleCandidates(
+  presence: PresenceMap,
+  excludeTokens: string[]
+): { list: RaffleEntry[]; stats: RaffleStats } {
   const seen = new Set<string>();
-  const out: RaffleEntry[] = [];
-  for (const p of Object.values(presence)) {
-    if (now - p.lastSeen > RAFFLE_ONLINE_MS || excludeTokens.includes(p.token)) continue;
-    const key = p.participantId || p.name.trim().toLowerCase();
+  const list: RaffleEntry[] = [];
+  const members = Object.values(presence);
+  let unique = 0;
+  let winners = 0;
+  // los más recientes primero, así de cada persona se conserva su registro más activo
+  members.sort((a, b) => b.lastSeen - a.lastSeen);
+  for (const p of members) {
+    const key = p.participantId || (p.name ?? '').trim().toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    out.push({ token: p.token, name: p.name, pid: p.participantId });
+    unique++;
+    if (excludeTokens.includes(p.token)) {
+      winners++;
+      continue;
+    }
+    list.push({ token: p.token, name: p.name, pid: p.participantId });
   }
-  return out;
+  return { list, stats: { total: members.length, unique, winners } };
 }
 
 export function buildRaffle(slideId: string, no: number, pool: RaffleEntry[]): RaffleState {

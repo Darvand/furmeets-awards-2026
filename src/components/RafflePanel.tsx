@@ -21,7 +21,7 @@ export function RafflePanel({ slide, live, presence, onUpdateLive }: Props) {
   const winners = live.raffleWinners ?? [];
   const raffle = live.raffle && live.raffle.slideId === slide.id ? live.raffle : undefined;
   const running = !!raffle && !raffleDone(raffle);
-  const candidates = raffleCandidates(presence, winners.map((w) => w.t));
+  const { list: candidates, stats } = raffleCandidates(presence, winners.map((w) => w.t));
 
   const draw = () => {
     if (candidates.length === 0 || running) return;
@@ -60,11 +60,11 @@ export function RafflePanel({ slide, live, presence, onUpdateLive }: Props) {
       >
         {raffle ? '🎲 Sortear de nuevo' : '🎲 ¡Sortear ahora!'}
       </button>
-      {candidates.length === 0 && (
-        <p className="text-[11px] text-white/50">
-          Nadie conectado (o todos los conectados ya ganaron). Se cuentan los celulares que dieron señal en los últimos 15 minutos (los mismos del contador "en sala").
-        </p>
-      )}
+      <p className="text-[11px] text-white/50">
+        {stats.total} registros en sala → {stats.unique} personas distintas
+        {stats.winners > 0 ? ` → ${stats.winners} ya ganaron` : ''} → {candidates.length} participan.
+        {stats.total > stats.unique && ' (Un mismo furro con varios celulares o navegadores cuenta una sola vez.)'}
+      </p>
 
       {winners.length > 0 && (
         <div className="text-[11px] text-white/55 border-t border-white/10 pt-2">
