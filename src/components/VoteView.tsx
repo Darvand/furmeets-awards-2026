@@ -29,6 +29,7 @@ import { activeCandidates, matchesSearch, voteKey } from '../lib/voting';
 import { fileToAvatarDataUrl } from '../lib/image';
 import { MAX_POST_LEN, newPostId, type SocialState } from '../lib/social';
 import { Composer, EmoteBar, PostCard } from './SocialParts';
+import { raffleDone } from '../lib/raffle';
 import { Avatar } from './Avatar';
 
 interface VoteViewProps {
@@ -131,6 +132,8 @@ export function VoteView({
     () => tallyVotes(category ? votes[activeKey] : undefined),
     [category, votes, activeKey]
   );
+  const raffleLive = slide?.kind === 'raffle' && live.raffle?.slideId === slide.id ? live.raffle : undefined;
+  const iWonRaffle = !!raffleLive && raffleDone(raffleLive, nowMs) && raffleLive.winnerToken === voterToken;
   const connectedCount = Math.max(getActivePresenceCount(presence), Object.keys(presence).length, totalVotes, 1);
   const progressPct = Math.min(100, Math.round((totalVotes / connectedCount) * 100));
 
@@ -603,11 +606,19 @@ export function VoteView({
               <div className="text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
                 {category ? category.title : slide?.title ?? config.eventTitle}
               </div>
+              {iWonRaffle && (
+                <div className="glass-gold rounded-2xl px-5 py-3 font-display font-black text-xl text-gold-gradient animate-winner">
+                  🎉 ¡GANASTE EL PREMIO #{raffleLive?.no}! 🎁
+                  <div className="text-xs font-semibold text-white/75 pt-1">Avisa al anfitrión para reclamarlo</div>
+                </div>
+              )}
               <h2 className="font-display font-black text-2xl">
-                ¡Atento a la pantalla!
+                {slide?.kind === 'raffle' ? '¡Sorteo en pantalla! 🎁' : '¡Atento a la pantalla!'}
               </h2>
               <p className="text-sm text-white/70 max-w-xs mx-auto leading-relaxed">
-                {category?.type === 'live_vote' && live.categoryStage === 'winner'
+                {slide?.kind === 'raffle'
+                  ? 'Estás participando por estar conectado. ¡Mantén esta pantalla abierta!'
+                  : category?.type === 'live_vote' && live.categoryStage === 'winner'
                   ? '¡Ya se reveló el ganador en el televisor! 🎉'
                   : category?.type === 'live_vote'
                   ? 'En segundos se abrirá la votación anónima aquí mismo en tu celular.'

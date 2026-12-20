@@ -1,4 +1,5 @@
 import { fileToWinnerImage } from '../lib/winnerImages';
+import { RafflePanel } from './RafflePanel';
 import { useMemo, useState } from 'react';
 import {
   ChevronLeft,
@@ -608,6 +609,11 @@ export function HostPanel({
                 </button>
               </div>
             </div>
+
+            {/* Sorteo entre los conectados */}
+            {slide?.kind === 'raffle' && (
+              <RafflePanel slide={slide} live={live} presence={presence} onUpdateLive={onUpdateLive} />
+            )}
 
             {/* Su momento del año: feed en vivo para que el host interactúe */}
             {slide?.kind === 'moment' && (

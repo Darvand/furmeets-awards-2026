@@ -69,7 +69,7 @@ export interface Category {
   isSpecial?: boolean;
 }
 
-export type SlideKind = 'welcome' | 'tribute' | 'section' | 'judges' | 'category' | 'moment' | 'finale';
+export type SlideKind = 'welcome' | 'tribute' | 'section' | 'judges' | 'category' | 'moment' | 'raffle' | 'finale';
 
 export interface Slide {
   id: string;
@@ -81,6 +81,8 @@ export interface Slide {
   honoreeTag?: string;
   sectionType?: CategoryType;
   categoryId?: string;
+  /** Slide de sorteo: número de premio (1..6). */
+  raffleNo?: number;
 }
 
 export interface EventConfig {
@@ -127,6 +129,21 @@ export interface LiveState {
   spotlightMomentId?: string;
   /** Panel de comentarios en la TV (por defecto visible). */
   chatHidden?: boolean;
+  /** Sorteo en curso/terminado del slide actual. */
+  raffle?: RaffleState;
+  /** Ganadores de sorteos (no repiten premio). */
+  raffleWinners?: { t: string; n: string; no: number }[];
+}
+
+/** Sorteo entre los conectados. Vive en LiveState; solo vale para el slide `slideId`. */
+export interface RaffleState {
+  slideId: string;
+  no: number;
+  startedAt: number;
+  winnerToken: string;
+  winnerName: string;
+  winnerPid: string;
+  pool: { n: string; p: string }[];
 }
 
 export interface PresenceMember {

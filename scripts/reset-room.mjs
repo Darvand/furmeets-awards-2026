@@ -40,6 +40,8 @@ const LIVE_RESET = {
   runoff: { categoryId: '', round: 0, candidateIds: [] },
   spotlightMomentId: '',
   chatHidden: false,
+  raffle: null,
+  raffleWinners: null,
 };
 
 async function main() {

@@ -202,6 +202,43 @@ export const MOMENT_SLIDE: Slide = {
   emoji: '✨',
 };
 
+export const RAFFLE_COUNT = 6;
+
+/**
+ * Reparte los 6 sorteos entre los slides: el rango (sin las primeras 3 ni las últimas 2) se
+ * divide en 6 tramos y se elige una posición al azar en cada uno. El azar usa una semilla fija
+ * para que Host, TV y celulares calculen exactamente el mismo orden.
+ */
+function insertRaffles(slides: Slide[]): Slide[] {
+  if (slides.some((s) => s.kind === 'raffle')) return slides;
+  const lo = 3;
+  const hi = slides.length - 2; // posición de inserción máxima (antes de los últimos 2)
+  if (hi - lo < RAFFLE_COUNT) return slides;
+  let seed = 20260;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const span = (hi - lo) / RAFFLE_COUNT;
+  const positions = Array.from({ length: RAFFLE_COUNT }, (_, i) =>
+    Math.min(hi, lo + Math.floor(i * span + rnd() * span))
+  );
+  const out = [...slides];
+  // de atrás hacia adelante para no mover las posiciones pendientes
+  [...positions].reverse().forEach((pos, k) => {
+    const no = RAFFLE_COUNT - k;
+    out.splice(pos, 0, {
+      id: `slide-sorteo-${no}`,
+      kind: 'raffle',
+      raffleNo: no,
+      title: `Sorteo sorpresa #${no}`,
+      subtitle: 'Un afortunado entre los conectados se lleva un premio',
+      emoji: '🎁',
+    });
+  });
+  return out;
+}
+
 export const DEFAULT_CATEGORIES: Category[] = [
   // ==================== 17 CATEGORÍAS OBJETIVAS (Imagen: "Los premios del grupo") ====================
   {
@@ -952,7 +989,7 @@ export function buildSlidesFromCategories(categories: Category[]): Slide[] {
     emoji: '🥂',
   });
 
-  return slides;
+  return insertRaffles(slides);
 }
 
 export function createDefaultConfig(): EventConfig {
@@ -1129,5 +1166,7 @@ export function migrateConfig(config: EventConfig): EventConfig {
     emoji: '🤬',
     accentColor: '#ef4444',
   });
-  return migrateConsejero(migrateAdditions(c));
+  c = migrateConsejero(migrateAdditions(c));
+  const withRaffles = insertRaffles(c.slides);
+  return withRaffles === c.slides ? c : { ...c, slides: withRaffles };
 }

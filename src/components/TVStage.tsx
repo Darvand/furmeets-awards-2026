@@ -24,6 +24,7 @@ import { getActivePresenceCount, tallyVotes, type SyncTransport } from '../lib/s
 import { NO_RUNOFF } from '../data/defaultEvent';
 import { activeCandidates, revealSteps, tiedForFirst, voteKey } from '../lib/voting';
 import { Avatar } from './Avatar';
+import { RaffleSlide } from './RaffleSlide';
 import { PostCard } from './SocialParts';
 import { REACTIONS, type SocialState } from '../lib/social';
 import { QRCorner } from './QRCorner';
@@ -348,6 +349,10 @@ export function TVStage({
             spotlightId={live.spotlightMomentId}
             participantMap={participantMap}
           />
+        )}
+
+        {slide?.kind === 'raffle' && (
+          <RaffleSlide slide={slide} live={live} participantMap={participantMap} connectedCount={connectedCount} />
         )}
 
         {slide?.kind === 'finale' && (
