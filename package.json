@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "avatars": "node scripts/fetch-telegram-avatars.mjs",
+    "reset": "node scripts/reset-room.mjs",
     "usernames": "node scripts/fetch-telegram-usernames.mjs"
   },
   "dependencies": {
