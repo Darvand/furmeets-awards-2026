@@ -782,6 +782,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
     voteDurationSec: 45,
   },
   {
+    id: 'vote-acustico',
+    type: 'live_vote',
+    title: 'El furro más acústico',
+    subtitle: 'El gran músico del grupo — ¡vota desde el QR! 🎸',
+    emoji: '🎸',
+    accentColor: '#34d399',
+    candidates: [],
+    voteDurationSec: 45,
+  },
+  {
     id: 'vote-popufur',
     type: 'live_vote',
     title: 'El mejor popufur',
@@ -1128,28 +1138,32 @@ function migrateAdditions(config: EventConfig): EventConfig {
   return categories === config.categories && slides === config.slides ? config : { ...config, categories, slides };
 }
 
-/** "El más patoso" y "El más creativo": van al inicio de las votaciones en vivo. */
-const START_LIVE_IDS = ['vote-patoso', 'vote-creativo'];
+/** "El más patoso", "El más creativo" y "El más acústico": van al inicio de las votaciones en vivo. */
+const START_LIVE_IDS = ['vote-patoso', 'vote-creativo', 'vote-acustico'];
 function migrateStartLive(config: EventConfig): EventConfig {
   let categories = config.categories;
   let slides = config.slides;
-  let n = 0;
+  let prevId: string | null = null;
   for (const id of START_LIVE_IDS) {
     if (!categories.some((c) => c.id === id)) {
       const def = DEFAULT_CATEGORIES.find((c) => c.id === id);
       if (!def) continue;
       categories = [...categories, def];
     }
-    if (slides.some((s) => s.kind === 'category' && s.categoryId === id)) continue;
-    const sec = slides.findIndex((s) => s.kind === 'section' && s.sectionType === 'live_vote');
-    const first = slides.findIndex(
-      (s) => s.kind === 'category' && categories.find((c) => c.id === s.categoryId)?.type === 'live_vote'
-    );
-    const base = sec >= 0 ? sec + 1 : first >= 0 ? first : -1;
-    if (base < 0) continue;
-    const slide: Slide = { id: `slide-${id}`, kind: 'category', categoryId: id };
-    const at = base + n++;
-    slides = [...slides.slice(0, at), slide, ...slides.slice(at)];
+    if (!slides.some((s) => s.kind === 'category' && s.categoryId === id)) {
+      // justo después del slide anterior de la lista; el primero va tras "Votación en Vivo"
+      const prevAt = prevId ? slides.findIndex((s) => s.kind === 'category' && s.categoryId === prevId) : -1;
+      const sec = slides.findIndex((s) => s.kind === 'section' && s.sectionType === 'live_vote');
+      const first = slides.findIndex(
+        (s) => s.kind === 'category' && categories.find((c) => c.id === s.categoryId)?.type === 'live_vote'
+      );
+      const at = prevAt >= 0 ? prevAt + 1 : sec >= 0 ? sec + 1 : first;
+      if (at >= 0) {
+        const slide: Slide = { id: `slide-${id}`, kind: 'category', categoryId: id };
+        slides = [...slides.slice(0, at), slide, ...slides.slice(at)];
+      }
+    }
+    prevId = id;
   }
   return categories === config.categories && slides === config.slides ? config : { ...config, categories, slides };
 }
