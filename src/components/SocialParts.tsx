@@ -1,3 +1,4 @@
+import { displayName } from '../lib/names';
 import { useState } from 'react';
 import { Send, Trash2 } from 'lucide-react';
 import type { Participant, SocialPost } from '../types';
@@ -91,14 +92,14 @@ export function PostCard({
     >
       <div className="flex items-center gap-2.5">
         <Avatar
-          name={post.name}
+          name={displayName(post.name)}
           avatarUrl={p?.avatarUrl}
           emoji={p?.emoji ?? '🐾'}
           color={p?.color ?? '#a855f7'}
           size={big ? 'md' : 'xs'}
         />
         <div className="min-w-0 flex-1">
-          <div className={`font-bold truncate ${big ? 'text-xl' : 'text-sm'}`}>{post.name}</div>
+          <div className={`font-bold truncate ${big ? 'text-xl' : 'text-sm'}`}>{displayName(post.name)}</div>
           <div className="text-[10px] text-white/45">{timeAgo(post.ts)}</div>
         </div>
         {onSpotlight && (

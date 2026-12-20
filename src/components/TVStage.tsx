@@ -1,3 +1,4 @@
+import { displayName } from '../lib/names';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -1495,10 +1496,10 @@ function ChatPanel({
             const p = c.pid ? participantMap.get(c.pid) : undefined;
             return (
               <div key={c.id} className="flex items-start gap-2.5 animate-pop-in">
-                <Avatar name={c.name} avatarUrl={p?.avatarUrl} emoji={p?.emoji ?? '🐾'} color={p?.color ?? '#a855f7'} size="xs" />
+                <Avatar name={displayName(c.name)} avatarUrl={p?.avatarUrl} emoji={p?.emoji ?? '🐾'} color={p?.color ?? '#a855f7'} size="xs" />
                 <div className="min-w-0 leading-snug">
                   <span className="text-sm font-bold mr-1.5" style={{ color: p?.color ?? '#67e8f9' }}>
-                    {c.name}
+                    {displayName(c.name)}
                   </span>
                   <span className="text-sm text-white/90 break-words">{c.text}</span>
                 </div>

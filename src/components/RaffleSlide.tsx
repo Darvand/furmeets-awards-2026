@@ -4,6 +4,7 @@ import type { LiveState, Participant, PresenceMap, Slide } from '../types';
 import { Avatar } from './Avatar';
 import { audioEngine } from '../lib/audio';
 import { fireWinnerConfetti } from '../lib/confetti';
+import { displayName } from '../lib/names';
 import { RAFFLE_MS, raffleCandidates, raffleDone, raffleSchedule } from '../lib/raffle';
 
 interface Props {
@@ -116,7 +117,7 @@ export function RaffleSlide({ slide, live, participantMap, presence }: Props) {
                 }`}
               >
                 <Avatar
-                  name={e.name}
+                  name={displayName(e.name)}
                   avatarUrl={person?.avatarUrl}
                   emoji={person?.emoji ?? '🐾'}
                   color={person?.color ?? '#f59e0b'}
@@ -127,7 +128,7 @@ export function RaffleSlide({ slide, live, participantMap, presence }: Props) {
                     size === 'sm' ? 'text-[11px]' : size === 'md' ? 'text-xs' : 'text-sm'
                   }`}
                 >
-                  {e.name}
+                  {displayName(e.name)}
                 </span>
               </div>
             );
@@ -152,7 +153,7 @@ export function RaffleSlide({ slide, live, participantMap, presence }: Props) {
         }`}
       >
         <Avatar
-          name={shown?.n ?? '…'}
+          name={shown ? displayName(shown.n) : '…'}
           avatarUrl={person?.avatarUrl}
           emoji={person?.emoji ?? '🎲'}
           color={person?.color ?? '#f59e0b'}
@@ -165,7 +166,7 @@ export function RaffleSlide({ slide, live, participantMap, presence }: Props) {
             finished ? 'text-6xl lg:text-7xl text-gold-gradient' : 'text-5xl text-white'
           }`}
         >
-          {shown?.n ?? '…'}
+          {shown ? displayName(shown.n) : '…'}
         </div>
         {finished && person?.telegram && <div className="text-lg text-white/75 font-semibold">{person.telegram}</div>}
       </div>
@@ -183,7 +184,7 @@ export function RaffleSlide({ slide, live, participantMap, presence }: Props) {
                   : 'bg-white/5 text-white/45 border-white/10'
               }`}
             >
-              {e.n}
+              {displayName(e.n)}
             </span>
           );
         })}

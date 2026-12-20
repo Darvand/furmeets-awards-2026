@@ -4,6 +4,7 @@ import type { Category, EventConfig, LiveState, Participant, VotesMap } from '..
 import { Avatar } from './Avatar';
 import { tallyVotes } from '../lib/sync';
 import { tiedForFirst } from '../lib/voting';
+import { canonicalId, displayName } from '../lib/names';
 
 interface Props {
   config: EventConfig;
@@ -62,6 +63,42 @@ export function SummaryView({ config, live, votes, winnerImages }: Props) {
   }, [config.slides, config.categories]);
 
   const raffleWinners = live.raffleWinners ?? [];
+
+  // Tops: premios ganados y nominaciones (nominados del Consejo + top 5 de cada votación en vivo).
+  const { topWins, topNoms } = useMemo(() => {
+    const wins = new Map<string, number>();
+    const noms = new Map<string, number>();
+    const add = (m: Map<string, number>, id?: string) => {
+      if (!id) return;
+      const k = canonicalId(id);
+      m.set(k, (m.get(k) ?? 0) + 1);
+    };
+    for (const c of categories) {
+      if (c.type === 'objective') {
+        const list = [...(c.entries ?? [])].sort((a, b) => (c.lowerIsBetter ? a.value - b.value : b.value - a.value));
+        add(wins, list[0]?.participantId);
+      } else if (c.type === 'recognition') {
+        add(wins, c.winnerId);
+        (c.nominees ?? []).forEach((id) => add(noms, id));
+      } else {
+        const t = finalTally(votes, c.id);
+        if (t.total === 0) continue;
+        if (tiedForFirst(t.sorted).length === 0) add(wins, t.sorted[0]?.candidateId);
+        // nominados: los 5 más votados de la primera ronda
+        t.base.sorted.slice(0, 5).forEach((x) => add(noms, x.candidateId));
+      }
+    }
+    const rank = (m: Map<string, number>) => {
+      const all = [...m.entries()].sort((a, b) => b[1] - a[1] || name(a[0]).localeCompare(name(b[0])));
+      const rows = all.slice(0, 5);
+      const last = rows[rows.length - 1]?.[1];
+      // cuántos más empatan con el último puesto y quedaron fuera
+      const tiedMore = last === undefined ? 0 : all.slice(5).filter(([, n]) => n === last).length;
+      return { rows, tiedMore, last: last ?? 0 };
+    };
+    return { topWins: rank(wins), topNoms: rank(noms) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categories, votes, byId]);
 
   const renderObjective = (c: Category) => {
     const list = [...(c.entries ?? [])].sort((a, b) => (c.lowerIsBetter ? a.value - b.value : b.value - a.value));
@@ -207,6 +244,19 @@ export function SummaryView({ config, live, votes, winnerImages }: Props) {
           if (list.length === 0) return null;
           return (
             <section key={sec.type} id={`sec-${sec.type}`}>
+              {sec.type === 'recognition' && winnerImages['judges'] && (
+                <figure className="mb-8">
+                  <img
+                    src={winnerImages['judges']}
+                    alt="El Consejo de Jurados"
+                    className="w-full aspect-video object-cover rounded-3xl border-2 border-amber-300/50 shadow-[0_0_60px_rgba(251,191,36,0.2)]"
+                  />
+                  <figcaption className="text-center mt-3 text-white/75 text-sm">
+                    <b className="text-amber-200">El Consejo de Jurados</b>
+                    {config.judges.length > 0 && <> · {config.judges.slice(0, 5).map((j) => j.name).join(' · ')}</>}
+                  </figcaption>
+                </figure>
+              )}
               <h2 className="font-display font-black text-2xl sm:text-3xl mb-4 flex items-center gap-2">
                 <span>{sec.emoji}</span> {sec.title}
               </h2>
@@ -230,6 +280,46 @@ export function SummaryView({ config, live, votes, winnerImages }: Props) {
           );
         })}
 
+        {(topWins.rows.length > 0 || topNoms.rows.length > 0) && (
+          <section id="sec-tops">
+            <h2 className="font-display font-black text-xl sm:text-2xl mb-3 flex items-center gap-2">
+              <Trophy className="w-6 h-6 text-amber-300" /> Los más destacados
+            </h2>
+            <div className="grid sm:grid-cols-2 gap-4">
+              {[
+                { title: '🏆 Más premios ganados', ...topWins, unit: 'premio' },
+                { title: '⭐ Más nominaciones', ...topNoms, unit: 'nominación' },
+              ].map((t) => (
+                <div key={t.title} className="glass rounded-3xl p-4">
+                  <div className="font-display font-bold text-sm text-amber-300 mb-2">{t.title}</div>
+                  {t.rows.length === 0 ? (
+                    <p className="text-white/50 text-sm">Sin datos.</p>
+                  ) : (
+                    <ol className="space-y-1.5">
+                      {t.rows.map(([id, n], i) => (
+                        <li key={id} className="flex items-center gap-2.5 text-sm">
+                          <span className="w-5 text-white/45 font-bold">{i + 1}</span>
+                          <Person p={byId.get(id)} size="sm" fallback={id} />
+                          <span className="flex-1 min-w-0 truncate font-semibold">{name(id)}</span>
+                          <span className="font-bold text-amber-200">
+                            {n} {t.unit === 'nominación' && n !== 1 ? 'nominacion' : t.unit}
+                            {n === 1 ? '' : t.unit === 'nominación' ? 'es' : 's'}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {t.tiedMore > 0 && (
+                    <p className="text-[11px] text-white/45 mt-2">
+                      + {t.tiedMore} más empatados con {t.last}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {raffleWinners.length > 0 && (
           <section id="sec-raffle">
             <h2 className="font-display font-black text-2xl sm:text-3xl mb-4 flex items-center gap-2">
@@ -241,7 +331,7 @@ export function SummaryView({ config, live, votes, winnerImages }: Props) {
                 .map((w, i) => (
                   <div key={`${w.t}-${i}`} className="flex justify-between border-b border-white/10 py-1.5">
                     <span className="text-white/70">Premio #{w.no}</span>
-                    <b className="text-amber-200">{w.n}</b>
+                    <b className="text-amber-200">{displayName(w.n)}</b>
                   </div>
                 ))}
             </div>

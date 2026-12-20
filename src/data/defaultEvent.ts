@@ -1219,7 +1219,28 @@ function migrateTgIds(config: EventConfig): EventConfig {
   return changed ? { ...config, participants } : config;
 }
 
+/** "Hurace" y "Hur4ce" son la misma persona: se unifican en el participante con foto de Telegram. */
+function migrateMergeHurace(config: EventConfig): EventConfig {
+  const from = 'hurace';
+  const to = 'esteban-cosa-bien-hecha';
+  if (!config.participants.some((p) => p.id === from)) return config;
+  const dedupe = (ids: string[]) => ids.filter((id, i) => ids.indexOf(id) === i);
+  const map = (id: string) => (id === from ? to : id);
+  return {
+    ...config,
+    participants: config.participants.filter((p) => p.id !== from),
+    categories: config.categories.map((c) => ({
+      ...c,
+      nominees: c.nominees ? dedupe(c.nominees.map(map)) : c.nominees,
+      candidates: c.candidates ? dedupe(c.candidates.map(map)) : c.candidates,
+      winnerId: c.winnerId ? map(c.winnerId) : c.winnerId,
+      entries: c.entries ? c.entries.map((e) => ({ ...e, participantId: map(e.participantId) })) : c.entries,
+    })),
+  };
+}
+
 export function migrateConfig(config: EventConfig): EventConfig {
+  config = migrateMergeHurace(config);
   // Renombre: "Esteban Cosa Bien Hecha" -> "Hur4ce" (mismo id).
   if (config.participants.some((p) => p.tgId === '1455544313' && p.name === 'Esteban Cosa Bien Hecha')) {
     config = {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LiveState, PresenceMap, Slide } from '../types';
+import { displayName } from '../lib/names';
 import { RAFFLE_MS, buildRaffle, raffleCandidates, raffleDone } from '../lib/raffle';
 
 interface Props {
@@ -46,7 +47,7 @@ export function RafflePanel({ slide, live, presence, onUpdateLive }: Props) {
             <span className="text-amber-200 font-bold">Sorteando… ({Math.ceil((RAFFLE_MS - (Date.now() - raffle.startedAt)) / 1000)}s)</span>
           ) : (
             <span>
-              Ganador: <b className="text-amber-300">{raffle.winnerName}</b>
+              Ganador: <b className="text-amber-300">{displayName(raffle.winnerName)}</b>
             </span>
           )}
         </div>
@@ -67,7 +68,7 @@ export function RafflePanel({ slide, live, presence, onUpdateLive }: Props) {
 
       {winners.length > 0 && (
         <div className="text-[11px] text-white/55 border-t border-white/10 pt-2">
-          Ganadores: {winners.map((w) => `#${w.no} ${w.n}`).join(' · ')}
+          Ganadores: {winners.map((w) => `#${w.no} ${displayName(w.n)}`).join(' · ')}
         </div>
       )}
     </div>

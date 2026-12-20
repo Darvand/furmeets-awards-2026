@@ -1,3 +1,4 @@
+import { canonicalId } from './names';
 import type { EventConfig, LiveState, PresenceMap, PresenceMember, SyncSnapshot, TelegramUser, VotesMap } from '../types';
 import { createDefaultConfig, createDefaultLiveState } from '../data/defaultEvent';
 
@@ -543,7 +544,8 @@ export function tallyVotes(categoryVotes: Record<string, string> | undefined): {
   let total = 0;
   if (categoryVotes) {
     Object.values(categoryVotes).forEach((candidateId) => {
-      counts[candidateId] = (counts[candidateId] ?? 0) + 1;
+      const id = canonicalId(candidateId);
+      counts[id] = (counts[id] ?? 0) + 1;
       total++;
     });
   }

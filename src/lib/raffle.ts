@@ -1,4 +1,5 @@
 import type { PresenceMap, RaffleState } from '../types';
+import { displayName } from './names';
 
 /** Duración total de la animación del sorteo (ms). */
 export const RAFFLE_MS = 10000;
@@ -33,7 +34,7 @@ export function raffleCandidates(presence: PresenceMap): { list: RaffleEntry[]; 
     if (!key || seen.has(key)) continue;
     seen.add(key);
     unique++;
-    list.push({ token: p.token, name: p.name, pid: p.participantId });
+    list.push({ token: p.token, name: displayName(p.name), pid: p.participantId });
   }
   return { list, stats: { total: members.length, unique } };
 }
